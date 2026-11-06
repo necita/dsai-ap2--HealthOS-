@@ -430,3 +430,34 @@ quinze páginas. O ADR-002 proíbe senha e controle de acesso.
 
 **Consequências.** As sugestões são orientação de uso, não segurança: o próprio menu informa isso.
 Um setor "Enfermagem" na caixa de notificações exigiria alterar `Sector` no back-end e ficou fora.
+
+---
+
+## ADR-028 — Organização da AP2 sobre o projeto herdado
+
+**Contexto.** Na AP2, outra equipe assume a manutenção e a evolução do HealthOS, a partir do
+estado final da AP1 (versão 1.14.0, commit `83623a9`). A equipe da AP2 não é autora do código
+herdado, e a avaliação precisa distinguir o que veio da AP1 do que for produzido na AP2. O
+repositório não tinha orientações para agentes de IA nem convenção para registrar sessões, custos
+e diário; o único registro de sessão (`prompts/sessoes/conversar-inteira.md`) cobre o início da AP1.
+
+**Decisão.**
+- O trabalho acontece no fork `necita/dsai-ap2--HealthOS-`; o repositório original não é alterado.
+- A tag anotada `ap1-base` marca `83623a9` como estado final da AP1 e não é movida.
+- Herança da AP1: código, testes, specs e ADRs existentes em `ap1-base`, histórico até `83623a9` e
+  `CHANGELOG.md` até a versão 1.14.0. Evolução da AP2: specs datadas a partir de 2026-11, ADRs a
+  partir deste, versões a partir da 1.15.0, e issues, branches, commits e pull requests do fork.
+- `AGENTS.md` reúne as regras de trabalho para pessoas e agentes de IA.
+- Sessões em `prompts/sessoes/AAAA-MM-DD-HHMM-tema.md` (objetivo e prompt, agente e modelo,
+  duração, tokens ou custo, arquivos alterados, verificações, resultado e pendências) e diário em
+  `diario/AAAA-MM-DD.md`. `conversar-inteira.md` permanece intacto; todo arquivo de sessão datado a
+  partir de novembro de 2026 é registro da AP2.
+- Cada integrante commita com identidade Git local e o e-mail pessoal da sua conta GitHub; autores
+  e datas dos commits herdados não são alterados.
+- Mudanças funcionais seguem spec com critérios de aceitação e testes; tarefas administrativas de
+  organização, como esta, são registradas em ADR, sem spec individual.
+- Nenhuma execução local usa o `app.db` versionado: testes e aplicação rodam sobre banco descartável.
+
+**Consequências.** A autoria de cada parte fica verificável pelo histórico, pela tag e pelas datas
+dos registros. Este ADR é acrescentado ao final do arquivo, sem alterar os ADRs 001 a 027. A
+integração na `main` do fork passa a acontecer por pull request.
