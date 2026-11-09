@@ -67,8 +67,20 @@ Produção herdada não é contabilizada como produção da equipe da AP2.
 
 - O `DATABASE_URL` padrão aponta para `app.db`, que está versionado e é herança da AP1. Nenhuma
   execução local deve usar esse arquivo.
-- Antes de iniciar a aplicação ou executar testes, configurar e validar um banco descartável, por
-  exemplo `DATABASE_URL=sqlite:///./dev.db` (o arquivo não deve ser versionado).
+- Antes de iniciar a aplicação ou executar testes, configurar e validar um banco descartável fora
+  do repositório, em `%TEMP%\healthos-ap2\`. Bancos dentro da pasta do projeto não são cobertos
+  pelo `.gitignore` e podem ser versionados por engano.
+- Formato da URL: `sqlite:///` seguido do caminho absoluto com barras normais (o mesmo usado em
+  `tests/conftest.py`), por exemplo `sqlite:///C:/Users/<usuario>/AppData/Local/Temp/healthos-ap2/dev.db`.
+  O SQLAlchemy não expande `%TEMP%`; o caminho deve ser montado pelo shell. No PowerShell, apenas
+  na sessão atual e sem criar `.env`:
+
+  ```powershell
+  $env:DATABASE_URL = "sqlite:///" + ("$env:TEMP\healthos-ap2\dev.db" -replace '\\','/')
+  ```
+
+  Conferir o valor antes de iniciar:
+  `python -c "from config.settings import settings; print(settings.DATABASE_URL)"`.
 - Não acessar, modificar ou remover dados do `app.db` sem autorização expressa.
 - `npm run flow` e `npm run a11y` gravam dados: usar apenas com servidor apontando para banco
   descartável.
