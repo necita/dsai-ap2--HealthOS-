@@ -461,3 +461,50 @@ e diário; o único registro de sessão (`prompts/sessoes/conversar-inteira.md`)
 **Consequências.** A autoria de cada parte fica verificável pelo histórico, pela tag e pelas datas
 dos registros. Este ADR é acrescentado ao final do arquivo, sem alterar os ADRs 001 a 027. A
 integração na `main` do fork passa a acontecer por pull request.
+
+---
+
+## ADR-029 — Redesign visual com identidade própria, sem mudar a arquitetura do frontend
+
+**Contexto.** O frontend herdado (ADR-004: HTML com módulos ES, Tailwind Play CDN, sem build e um
+único `static/css/app.css`) funciona, mas tem identidade genérica: logotipo feito com ícone do
+Font Awesome, favicon sem relação com ele, portal sem apresentação e a classe global `.glass-card`
+em 67 pontos de 27 arquivos. A equipe da AP2 quer uma identidade moderna, elegante e tecnológica
+sem perder o que a AP1 entregou: comportamento, testes em DOM simulado (ADR-020), navegação por
+perfil (ADR-027) e conformidade WCAG 2.2 AA. Detalhes em `SPEC/2026-11-17-redesign-visual.md`.
+
+**Decisão.**
+- O nome HealthOS e a marcação textual "Health" + "OS" são mantidos; não há marca nova.
+- Símbolo próprio em SVG, inline na barra de navegação e reaproveitado no `favicon.svg`. Inline
+  porque `navigation.test.mjs` proíbe `img` em `#app-nav` e porque dispensa requisição extra.
+- Banner hero com imagem hospitalar no portal: WebP de até 200 KB, sem pacientes identificáveis,
+  com fonte e licença registradas em `static/img/CREDITOS.md`.
+- Paleta em custom properties `--hos-*` sobre fundos claros: azul profundo, azul médio, teal e
+  fundos claros. Teal claro só em fundos e detalhes, nunca em texto.
+- Classes novas com prefixo `hos-`, convivendo com as atuais. A regra global `.glass-card` não é
+  alterada: mudá-la reestilizaria de uma vez todas as páginas, fora do escopo e sem teste visual.
+- IDs (`page-title`, `page-subtitle`, `btn-view-*`, `grid-*` e os demais usados pelos scripts e
+  testes) e atributos `data-*` são preservados. No JavaScript só mudam as constantes de classe
+  das abas (`ACTIVE_TAB`/`INACTIVE_TAB`) e a marcação da barra e do aviso em `layout.js`.
+- Continua valendo o ADR-004: sem build, sem configuração do Tailwind, sem dependências novas.
+  APIs, rotas, backend e banco não mudam.
+- Meta de acessibilidade: WCAG 2.2 AA nas seis larguras de `a11y.review.mjs`. As violações
+  existentes são registradas numa linha de base antes do redesign; não se admite violação nova;
+  as herdadas no portal, na barra e no aviso de demonstração são corrigidas ou documentadas com
+  motivo; as do conteúdo interno das demais páginas ficam documentadas para spec futura.
+- Implementação em etapas, cada uma autorizada e commitada separadamente, na branch
+  `feature/redesign-visual`. O commit da spec e deste ADR é a referência das comparações Git que
+  separam alterações de implementação das documentais (CA-RV-09 da spec).
+
+**Consequências.**
+- Durante a transição há dois estilos de cartão: `hos-*` no portal e `.glass-card` nas demais
+  páginas. A barra de navegação e o aviso de demonstração mudam em todas as páginas, porque são
+  gerados por `layout.js`. Uniformizar as outras páginas exige spec própria.
+- O CSS cresce com as classes novas; remover `.glass-card` no futuro exige migrar as 67
+  ocorrências.
+- A imagem do banner é o primeiro binário de interface do repositório e traz obrigação de manter
+  os créditos e a licença.
+- Como o Tailwind segue sem configuração, os tokens de cor ficam em CSS próprio, não em classes
+  utilitárias do Tailwind.
+- A preservação de IDs e `data-*` mantém válidos os testes herdados e permite comparar o antes e o
+  depois pela mesma suíte.
