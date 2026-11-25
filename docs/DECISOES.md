@@ -546,3 +546,78 @@ poderá gerar o documento.
 - Uma máscara de CPF passa a existir na aplicação (`mask_cpf`) e pode ser reutilizada em outras telas
   por spec própria.
 - Incluir outras seções (alergias, prescrições) ou outros dados cadastrais exige revisar este ADR.
+
+---
+
+## ADR-031 — Autenticação obrigatória e controle de acesso por perfil
+
+**Contexto.** O HealthOS herdado não tem autenticação efetiva (ADR-002): as 149 rotas são públicas,
+o `PermissionChecker` sempre libera, as senhas ficam em texto puro e o perfil é escolhido
+livremente no navegador (ADR-027). A AP2 quer login obrigatório num endereço único e acesso
+conforme o perfil (médico, paciente, enfermagem, laboratório, administrativo, farmácia e
+administrador do sistema), com publicação no Render e no Supabase. O sistema também atende
+psicólogos, nutricionistas e fisioterapeutas, que não cabem nesses sete perfis. Em 2026-11-25 a
+equipe fez desta entrega a prioridade máxima da AP2 e adiou o resumo em PDF e o controle de
+retornos. Auditoria e requisitos em `SPEC/2026-11-25-autenticacao-e-controle-de-acesso.md`.
+
+**Decisão.**
+- Este ADR **substitui o ADR-002** quanto ao controle de acesso e torna o ADR-027 uma camada só de
+  apresentação. Os textos dos ADRs 002 e 027 não são alterados.
+- **Sessão no servidor com cookie**, em vez de JWT sem estado: token aleatório opaco, guardado só
+  como hash em `auth_sessions`, num cookie `HttpOnly` e `SameSite=Strict` (`Secure` em HTTPS).
+  Expira com 30 min de inatividade e 8 h no total. Logout e troca de senha revogam a sessão. Motivo:
+  o logout e a revogação são reais, nenhum token fica acessível ao JavaScript, e o frontend sem
+  build (ADR-004) não precisa guardar credenciais. O login JWT legado é substituído.
+- **Hash `scrypt` da biblioteca padrão** (`hashlib.scrypt`, sal aleatório, comparação em tempo
+  constante). Argon2 e bcrypt foram descartados para não acrescentar dependência com binários.
+  Senha fora do formato `scrypt$` nunca é aceita.
+- **Proteção contra CSRF** com `SameSite=Strict`, conferência de `Origin` e cabeçalho próprio
+  obrigatório nas requisições que alteram dados. CORS restrito à própria origem.
+- **Autorização em duas camadas.** Na apresentação, cada rota declara uma permissão `modulo:acao`.
+  Um teste garante que nenhuma rota fica sem permissão. Na aplicação, uma `AccessPolicy` decide o
+  escopo do dado do paciente: próprio, vínculo assistencial, setor ou dados mínimos. Isso vale
+  também para listas, buscas, linha do tempo, relatórios e assistente de IA.
+- **Perfis e permissões como catálogo no código**, sincronizado de forma idempotente com as tabelas
+  existentes `roles`, `permissions` e `role_permissions` (como o ADR-012). Não há edição pela API.
+  Um perfil por usuário.
+- **Oito perfis:** os sete pedidos e `PROFISSIONAL_SAUDE` (psicologia, nutrição, fisioterapia).
+  Este último tem permissões próprias e não herda as do médico: não prescreve, não pede nem processa
+  exames, não dispensa e não registra diagnóstico. O tipo do profissional ligado à conta precisa
+  corresponder ao perfil.
+- **Menor privilégio:** o administrador do sistema administra contas e auditoria, mas não acessa
+  conteúdo clínico. Só ele atribui perfis. Ninguém altera o próprio perfil, o último administrador
+  não pode ser removido e contas de demonstração não são promovidas.
+- **Identidade vinda da sessão:** autor, destinatário de notificações e paciente logado são lidos
+  da sessão, nunca aceitos do cliente sem conferência.
+- **Só tabelas novas** (ADR-003): `user_access_profiles` (vínculo com profissional, paciente ou
+  setor), `auth_sessions`, `auth_login_attempts` e `audit_event_actors` (autor de cada evento de
+  auditoria, 1:1).
+- **Contas de demonstração** fictícias, uma por perfil, criadas só quando `DEMO_ACCOUNTS_PASSWORD`
+  existir no ambiente. A senha do administrador fica numa variável própria e não é divulgada.
+  Nenhuma senha no repositório.
+- Limite de tentativas de login por conta e por IP, guardando só hashes. Eventos de acesso
+  auditados. Documentação da API e métricas restritas em produção. Servidor MCP não publicável.
+- Implementação em três fases (núcleo, dados do paciente, administração), cada uma autorizada e
+  commitada separadamente.
+- **Regra de publicação:** a fase 1 isolada não autoriza publicar prontuários. A fase 2
+  (autorização por paciente e por setor) precisa estar concluída e testada antes de expor dados
+  clínicos. Até lá, qualquer demonstração pública só usa dados fictícios e mantém bloqueadas as
+  operações ainda não protegidas (`PATIENT_SCOPE_ENFORCED` desligada bloqueia as rotas de conteúdo
+  clínico).
+
+**Consequências.**
+- Todos os routers, cerca de 30 casos de uso, o cliente `api.js`, a navegação e todos os testes de
+  API e de fluxo mudam. É a mudança mais ampla desde a AP1. Por isso o resumo em PDF e o controle
+  de retornos foram adiados, e sinais vitais e linha do tempo só seguem se não atrasarem esta
+  entrega.
+- A demonstração pública passa a exigir credenciais. As contas de demonstração e o procedimento de
+  recriação do banco tornam-se parte da operação.
+- O autocadastro de pacientes pelo portal deixa de existir: o cadastro passa ao perfil
+  administrativo.
+- O Render precisa de `--proxy-headers` no comando de start e de variáveis novas, mudanças de
+  configuração que dependem de autorização na etapa de deploy.
+- Sem a fase 2, um usuário autenticado ainda alcança qualquer paciente. Daí a regra de publicação
+  acima. Dados reais ficam fora do escopo da AP2 mesmo com a fase 2.
+- A parte de frontend da fase 1 altera `layout.js`, arquivo do redesign (ADR-029). Os commits do
+  redesign precisam vir antes, para as entregas não se misturarem.
+- Profissionais do tipo `OUTRO` continuam sem conta até decisão específica.
