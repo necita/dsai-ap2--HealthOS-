@@ -508,3 +508,41 @@ perfil (ADR-027) e conformidade WCAG 2.2 AA. Detalhes em `SPEC/2026-11-17-redesi
   utilitárias do Tailwind.
 - A preservação de IDs e `data-*` mantém válidos os testes herdados e permite comparar o antes e o
   depois pela mesma suíte.
+
+---
+
+## ADR-030 — Privacidade do resumo do paciente em PDF
+
+**Contexto.** A AP2 vai oferecer um resumo de um único paciente em PDF, com dados cadastrais,
+consultas, evoluções, exames e sinais vitais de um período
+(`SPEC/2026-11-25-resumo-paciente-pdf.md`). Os relatórios herdados (ADR-023) excluem
+identificadores diretos por princípio. Um resumo por paciente precisa identificar o paciente. O
+sistema será publicado como demonstração pública, sem autenticação (ADR-002), e qualquer visitante
+poderá gerar o documento.
+
+**Decisão.**
+- O resumo é uma exceção controlada ao ADR-023, só nesta rota. Os relatórios gerenciais continuam
+  sem identificadores.
+- Entram: nome, data de nascimento, idade, sexo, nome do convênio e **CPF mascarado** (só os dígitos
+  centrais, por exemplo `***.444.777-**`). A máscara é aplicada no caso de uso, antes do gerador. O
+  CPF completo nunca chega ao documento.
+- Não entram: telefone, e-mail, endereço, número da carteirinha do convênio e contatos de emergência.
+- Todas as páginas trazem "DADOS FICTÍCIOS — DEMONSTRAÇÃO", a paginação e o aviso didático. O período
+  aparece no cabeçalho.
+- O nome do arquivo não contém nome nem CPF (`resumo-paciente-AAAAMMDD-AAAAMMDD.pdf`). A resposta
+  usa `Cache-Control: no-store`.
+- Cada geração publica o evento `RESUMO_PACIENTE_EXPORTADO` na auditoria (ADR-017), com o id do
+  paciente, o período e a quantidade de linhas por seção. Não guarda nome, CPF nem conteúdo clínico.
+- Período de no máximo 366 dias e no máximo 200 linhas por seção.
+- Só dados fictícios: os geradores de demonstração continuam a única origem dos dados do ambiente
+  público. Testes automatizados verificam a ausência de CPF completo e de contatos no PDF.
+
+**Consequências.**
+- O documento pode ser mostrado em aula e na demonstração pública sem expor dados de contato, nem
+  mesmo os fictícios.
+- Sem autenticação, qualquer visitante gera o resumo de qualquer paciente fictício. Isso é aceitável
+  só porque os dados são fictícios. Com dados reais, a rota exigiria autenticação e autorização por
+  vínculo de cuidado, o que fica fora do escopo da AP2.
+- Uma máscara de CPF passa a existir na aplicação (`mask_cpf`) e pode ser reutilizada em outras telas
+  por spec própria.
+- Incluir outras seções (alergias, prescrições) ou outros dados cadastrais exige revisar este ADR.
