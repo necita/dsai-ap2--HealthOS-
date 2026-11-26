@@ -26,9 +26,12 @@ class Clock:
         return self.now
 
 
+ADMIN_PERMISSIONS = frozenset({"user:write", "role:assign", "system:admin"})
+
+
 def system_actor() -> AccessContext:
     return AccessContext(user_id=uuid.uuid4(), session_id=uuid.uuid4(), full_name="Ator", email="ator@x.example",
-                         role="ADMIN_SISTEMA", permissions=frozenset({"user:write", "role:assign"}))
+                         role="ADMIN_SISTEMA", permissions=ADMIN_PERMISSIONS)
 
 
 async def create(session, role="ADMINISTRATIVO", *, actor=None, is_demo=False, **links):
@@ -42,7 +45,7 @@ async def create(session, role="ADMINISTRATIVO", *, actor=None, is_demo=False, *
 
 def actor_for(view) -> AccessContext:
     return AccessContext(user_id=view.id, session_id=uuid.uuid4(), full_name=view.full_name, email=view.email,
-                         role=view.role, permissions=frozenset({"user:write", "role:assign"}))
+                         role=view.role, permissions=ADMIN_PERMISSIONS)
 
 
 @pytest.fixture
@@ -128,6 +131,28 @@ async def test_privilege_protections(session):
     with pytest.raises(AuthError) as promote_demo:
         await service.assign_role(actor_for(second), demo.id, "ADMIN_SISTEMA")
     assert promote_demo.value.status == 403
+
+
+async def test_only_system_admin_authority_creates_or_changes_administrators(session):
+    # Perfil hipotético com user:write e role:assign, mas sem system:admin.
+    manager = AccessContext(user_id=uuid.uuid4(), session_id=uuid.uuid4(), full_name="Gestor",
+                            email="gestor@x.example", role="ADMINISTRATIVO",
+                            permissions=frozenset({"user:write", "role:assign"}))
+    with pytest.raises(AuthError) as create_admin:
+        await create(session, "ADMIN_SISTEMA", actor=manager)
+    assert create_admin.value.status == 403
+    account = await create(session, sector="ADMINISTRACAO", actor=manager)  # perfis comuns continuam
+    service = AccountService(session)
+    with pytest.raises(AuthError) as promote:
+        await service.assign_role(manager, account.id, "ADMIN_SISTEMA")
+    assert promote.value.status == 403
+    admin = await create(session, "ADMIN_SISTEMA")
+    await create(session, "ADMIN_SISTEMA")  # não é o último: o 403 vem da autoridade, não do 409
+    with pytest.raises(AuthError) as demote:
+        await service.assign_role(manager, admin.id, "LABORATORIO")
+    assert demote.value.status == 403
+    assert (await service.view(await service._get(account.id))).role == "ADMINISTRATIVO"
+    await service.assign_role(system_actor(), account.id, "ADMIN_SISTEMA")  # com system:admin, permitido
 
 
 async def test_role_change_revokes_the_target_sessions(session):

@@ -41,9 +41,19 @@ def test_stock_lots_and_legacy_endpoints_coexist(client, setup):
                                                   "expiration_date": expiration, "quantity": 0}).status_code == 422
 
 
-def test_prescription_and_dispensation_over_http(client, setup):
+def sessions(client_as, setup):
+    """Prescritor e farmacêutico autenticados: o autor é sempre o profissional da sessão (ADR-031)."""
+    return client_as(professional_id=setup["doctor"]["id"]), client_as(professional_id=setup["pharmacist"]["id"])
+
+
+def test_prescription_and_dispensation_over_http(client, client_as, setup):
+    doctor, pharmacist = sessions(client_as, setup)
     med_id = setup["medication"]["id"]
-    created = client.post(f"{API}/prescriptions", json={
+    assert client.post(f"{API}/prescriptions", json={
+        "patient_id": setup["patient"]["id"], "prescriber_id": setup["doctor"]["id"],
+        "items": [{"medication_id": med_id, "dose": "1", "frequency": "1x", "duration_days": 1,
+                   "quantity": 1}]}).status_code == 403  # prescrição em nome de outra pessoa
+    created = doctor.post(f"{API}/prescriptions", json={
         "patient_id": setup["patient"]["id"], "prescriber_id": setup["doctor"]["id"],
         "items": [{"medication_id": med_id, "dose": "1 comprimido", "frequency": "1x ao dia",
                    "duration_days": 30, "quantity": 30}]})
@@ -52,7 +62,7 @@ def test_prescription_and_dispensation_over_http(client, setup):
     assert prescription["items"][0]["medication_name"] == "Losartana API 50mg"
     item_id = prescription["items"][0]["id"]
 
-    dispensed = client.post(f"{API}/dispensations", json={
+    dispensed = pharmacist.post(f"{API}/dispensations", json={
         "prescription_id": prescription["id"], "pharmacist_id": setup["pharmacist"]["id"], "location": LOCATION,
         "items": [{"prescription_item_id": item_id, "quantity": 30}]})
     assert dispensed.status_code == 201, dispensed.text
@@ -61,10 +71,10 @@ def test_prescription_and_dispensation_over_http(client, setup):
     # Antes de dispensar, a saída legada de 5 unidades foi reconciliada contra o lote.
     assert client.get(f"{API}/stock/movements", params={"movement_type": "AJUSTE", "medication_id": med_id}).json()["total"] == 1
 
-    insufficient = client.post(f"{API}/prescriptions", json={
+    insufficient = doctor.post(f"{API}/prescriptions", json={
         "patient_id": setup["patient"]["id"], "prescriber_id": setup["doctor"]["id"],
         "items": [{"medication_id": med_id, "dose": "1", "frequency": "1x", "duration_days": 5, "quantity": 50}]}).json()
-    response = client.post(f"{API}/dispensations", json={
+    response = pharmacist.post(f"{API}/dispensations", json={
         "prescription_id": insufficient["id"], "pharmacist_id": setup["pharmacist"]["id"], "location": LOCATION,
         "items": [{"prescription_item_id": insufficient["items"][0]["id"], "quantity": 50}]})
     assert response.status_code == 409 and "insuficiente" in response.json()["detail"]
@@ -74,8 +84,9 @@ def test_prescription_and_dispensation_over_http(client, setup):
     assert client.get(f"{API}/dispensations", params={"patient_id": setup["patient"]["id"]}).json()["total"] == 1
 
 
-def test_item_actions_and_validation(client, setup):
-    prescription = client.post(f"{API}/prescriptions", json={
+def test_item_actions_and_validation(client, client_as, setup):
+    doctor, pharmacist = sessions(client_as, setup)
+    prescription = doctor.post(f"{API}/prescriptions", json={
         "patient_id": setup["patient"]["id"], "prescriber_id": setup["doctor"]["id"],
         "items": [{"medication_id": setup["medication"]["id"], "dose": "1", "frequency": "1x", "duration_days": 5,
                    "quantity": 5}]}).json()
@@ -87,11 +98,12 @@ def test_item_actions_and_validation(client, setup):
     assert client.post(f"{API}/prescriptions/{prescription['id']}/cancel", json={"reason": "Troca"}).json()["status"] == "CANCELADA"
 
     assert client.get(f"{API}/prescriptions/{uuid.uuid4()}").status_code == 404
-    assert client.post(f"{API}/prescriptions", json={
+    # Farmacêutico como prescritor: a regra clínica do caso de uso recusa (400).
+    assert pharmacist.post(f"{API}/prescriptions", json={
         "patient_id": setup["patient"]["id"], "prescriber_id": setup["pharmacist"]["id"],
         "items": [{"medication_id": setup["medication"]["id"], "dose": "1", "frequency": "1x", "duration_days": 1,
                    "quantity": 1}]}).status_code == 400
-    assert client.post(f"{API}/prescriptions", json={
+    assert doctor.post(f"{API}/prescriptions", json={
         "patient_id": setup["patient"]["id"], "prescriber_id": setup["doctor"]["id"], "items": []}).status_code == 422
 
 

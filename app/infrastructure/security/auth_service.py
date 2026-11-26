@@ -230,6 +230,16 @@ class AuthService(_Base):
         await self._publish(EventType.PASSWORD_CHANGED, user.id, "Senha alterada pelo próprio usuário.")
 
 
+ADMIN_AUTHORITY = "system:admin"
+
+
+def _require_admin_authority(actor: AccessContext, *roles: Optional[str]) -> None:
+    """Criar, promover a ou rebaixar de ADMIN_SISTEMA exige `system:admin`, além de `user:write` ou
+    `role:assign` (CA-AC-19). Assim, se `user:write` for dada a outro perfil, ele não cria administradores."""
+    if ADMIN_ROLE in roles and ADMIN_AUTHORITY not in actor.permissions:
+        raise AuthError(403, "Só o administrador do sistema cria contas de administrador ou altera esse perfil.")
+
+
 class AccountService(_Base):
     """Administração de contas pelo administrador do sistema, com proteções contra elevação (RS-12)."""
 
@@ -307,6 +317,7 @@ class AccountService(_Base):
     async def create(self, actor: AccessContext, *, full_name: str, email: str, cpf: str, password: str,
                      phone: Optional[str], role: str, professional_id=None, patient_id=None, sector=None,
                      is_demo: bool = False) -> AccountView:
+        _require_admin_authority(actor, role)
         email = normalize_email(email)
         errors = password_policy_errors(password, email)
         if errors:
@@ -344,6 +355,7 @@ class AccountService(_Base):
         if profile is not None and profile.is_demo:
             raise AuthError(403, "Contas de demonstração não têm o perfil alterado nem são promovidas.")
         current = await self._role_of(user_id)
+        _require_admin_authority(actor, role, current)
         if current == ADMIN_ROLE and role != ADMIN_ROLE and user.is_active and await self._active_admins() <= 1:
             raise AuthError(409, "Não é possível remover o último administrador ativo.")
         sector = await self.validate_links(role, professional_id, patient_id, sector, user_id=user_id)

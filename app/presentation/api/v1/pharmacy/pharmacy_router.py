@@ -7,7 +7,6 @@ from datetime import datetime
 
 from app.infrastructure.persistence.repositories.sqlalchemy_medication_repository import SQLAlchemyMedicationRepository
 from app.application.use_cases.pharmacy_use_case import PharmacyUseCase
-from app.infrastructure.security.permission_checker import PermissionChecker
 from app.domain.exceptions.base import DomainException
 from app.infrastructure.persistence.database import get_db
 
@@ -45,8 +44,7 @@ async def get_pharmacy_use_case(session: AsyncSession = Depends(get_db)):
     inv_repo = SQLAlchemyInventoryRepository(session)
     return PharmacyUseCase(med_repo, inv_repo)
 
-@router.post("/medications", status_code=status.HTTP_201_CREATED,
-              dependencies=[Depends(PermissionChecker(["pharmacy:write"]))])
+@router.post("/medications", status_code=status.HTTP_201_CREATED)
 async def create_medication(request: MedicationCreateDTO, use_case: PharmacyUseCase = Depends(get_pharmacy_use_case)):
     try:
         return await use_case.register_medication(
@@ -56,8 +54,7 @@ async def create_medication(request: MedicationCreateDTO, use_case: PharmacyUseC
     except DomainException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
 
-@router.post("/inventory/{medication_id}/{location_id}", status_code=status.HTTP_201_CREATED,
-              dependencies=[Depends(PermissionChecker(["pharmacy:write"]))])
+@router.post("/inventory/{medication_id}/{location_id}", status_code=status.HTTP_201_CREATED)
 async def add_stock(medication_id: uuid.UUID, location_id: str, request: StockUpdateDTO,
                    use_case: PharmacyUseCase = Depends(get_pharmacy_use_case)):
     try:
@@ -65,8 +62,7 @@ async def add_stock(medication_id: uuid.UUID, location_id: str, request: StockUp
     except DomainException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
 
-@router.post("/dispense/{medication_id}/{location_id}", description=LEGACY,
-              dependencies=[Depends(PermissionChecker(["pharmacy:dispense"]))])
+@router.post("/dispense/{medication_id}/{location_id}", description=LEGACY)
 async def dispense_medication(medication_id: uuid.UUID, location_id: str, request: DispenseDTO,
                              use_case: PharmacyUseCase = Depends(get_pharmacy_use_case)):
     try:
@@ -74,6 +70,6 @@ async def dispense_medication(medication_id: uuid.UUID, location_id: str, reques
     except DomainException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
 
-@router.get("/critical-stock", dependencies=[Depends(PermissionChecker(["pharmacy:read"]))])
+@router.get("/critical-stock")
 async def get_critical_stock(use_case: PharmacyUseCase = Depends(get_pharmacy_use_case)):
     return await use_case.get_critical_stock_report()

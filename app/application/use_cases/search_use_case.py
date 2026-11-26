@@ -31,7 +31,9 @@ class SearchUseCase:
         self.queries = queries
         self.clock = clock
 
-    async def search(self, query: str, per_group: int = DEFAULT_PER_GROUP) -> SearchResultDTO:
+    async def search(self, query: str, per_group: int = DEFAULT_PER_GROUP,
+                     excluded: frozenset[str] = frozenset()) -> SearchResultDTO:
+        """`excluded`: grupos que o perfil não pode ver (ADR-031). A consulta deles nem é executada."""
         text = " ".join((query or "").split())
         if len(text) < MIN_LENGTH:
             raise BusinessRuleViolation(f"Digite ao menos {MIN_LENGTH} caracteres.")
@@ -55,11 +57,14 @@ class SearchUseCase:
         add("medicamentos", "Medicamentos", await self.queries.medications(text, per_group),
             lambda h: SearchItemDTO(title=h.title, link="/app/farmacia",
                                     subtitle=f"{h.details['generic']} · {h.details['dosage']}"))
-        add("exames", "Exames (código da amostra)", await self.queries.exams(text, per_group),
-            lambda h: SearchItemDTO(title=h.title, link=f"/app/prontuario?patient={h.details['patient_id']}",
-                                    subtitle=f"{h.details['patient']} · {code_label(h.details['status'])}"))
-        add("faturas", "Faturas", await self.queries.invoices(text, per_group),
-            lambda h: SearchItemDTO(title=h.title, link=f"/app/financeiro?invoice={h.id}", subtitle=h.details["patient"]))
+        if "exames" not in excluded:
+            add("exames", "Exames (código da amostra)", await self.queries.exams(text, per_group),
+                lambda h: SearchItemDTO(title=h.title, link=f"/app/prontuario?patient={h.details['patient_id']}",
+                                        subtitle=f"{h.details['patient']} · {code_label(h.details['status'])}"))
+        if "faturas" not in excluded:
+            add("faturas", "Faturas", await self.queries.invoices(text, per_group),
+                lambda h: SearchItemDTO(title=h.title, link=f"/app/financeiro?invoice={h.id}",
+                                        subtitle=h.details["patient"]))
 
         needle = fold(text)
         reports = [r for r in REPORTS if needle in fold(f"{r.title} {r.description}")]

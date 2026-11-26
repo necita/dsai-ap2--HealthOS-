@@ -84,21 +84,25 @@ def test_unknown_patient_returns_404(client):
         assert client.get(f"{API}/patients/{missing}/{path}").status_code == 404, path
 
 
-def test_evolutions_over_http(client, patient):
+def test_evolutions_over_http(client, client_as, patient):
     pid = patient["id"]
     nurse = client.post(f"{API}/professionals", json={
         "full_name": "Enf. Evolução (fictícia)", "professional_type": "ENFERMEIRO", "registry_number": "COREN-EV 1"}).json()
-    created = client.post(f"{API}/patients/{pid}/evolutions", json={
+    author = client_as(professional_id=nurse["id"])  # o autor é o profissional da sessão (ADR-031)
+    assert client.post(f"{API}/patients/{pid}/evolutions", json={
+        "professional_id": nurse["id"], "content": "Evolução em nome de outra pessoa."}).status_code == 403
+    created = author.post(f"{API}/patients/{pid}/evolutions", json={
         "professional_id": nurse["id"], "content": "Curativo realizado, ferida limpa (fictício)."})
     assert created.status_code == 201, created.text
     evolution = created.json()
     assert evolution["status"] == "RASCUNHO" and evolution["professional_type"] == "ENFERMEIRO"
     eid = evolution["id"]
 
-    assert client.post(f"{API}/patients/{pid}/evolutions", json={
+    assert author.post(f"{API}/patients/{pid}/evolutions", json={
         "professional_id": nurse["id"], "content": "curto"}).status_code == 422
-    assert client.post(f"{API}/patients/{pid}/evolutions", json={
-        "professional_id": str(uuid.uuid4()), "content": "Profissional que não existe."}).status_code == 404
+    # Profissional diferente do da sessão (inclusive inexistente): recusado antes do caso de uso.
+    assert author.post(f"{API}/patients/{pid}/evolutions", json={
+        "professional_id": str(uuid.uuid4()), "content": "Profissional que não existe."}).status_code == 403
 
     edited = client.patch(f"{API}/patients/{pid}/evolutions/{eid}", json={
         "content": "Curativo realizado, ferida limpa e seca (fictício)."}).json()

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional, Union
 import uuid
 
 from pydantic import BaseModel, Field
@@ -12,7 +12,8 @@ from app.domain.events import EventType
 class AuditEventDTO(BaseModel):
     id: uuid.UUID
     occurred_at: datetime
-    event_type: EventType
+    # EVENTO_CLINICO: tipo generalizado para quem não acessa conteúdo clínico (audit_redaction, ADR-031).
+    event_type: Union[EventType, Literal["EVENTO_CLINICO"]]
     entity_type: str
     entity_id: uuid.UUID
     patient_id: Optional[uuid.UUID]

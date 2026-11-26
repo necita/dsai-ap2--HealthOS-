@@ -7,11 +7,14 @@ from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dtos.report_dto import ReportCatalogItemDTO, ReportDTO
+from app.application.services.access_context import AccessContext
+from app.application.services.audit_redaction import generalize_row
 from app.application.use_cases.report_use_case import ReportUseCase
 from app.infrastructure.persistence.database import get_db
 from app.infrastructure.reports.renderers import file_name, to_csv, to_pdf
 from app.infrastructure.reports.sql_report_source import SQLAlchemyReportSource
 from app.presentation.api.dependencies import get_events
+from app.presentation.api.security import access_context, clinical_content_allowed
 
 router = APIRouter(prefix="/reports", tags=["Relatórios"])
 
@@ -36,8 +39,12 @@ async def generate(report_key: str,
                    end: Optional[date] = Query(None, description="Fim do período, inclusivo (padrão: hoje)"),
                    status: Optional[str] = Query(None, max_length=40),
                    format: Literal["json", "csv", "pdf"] = "json",
-                   reports: ReportUseCase = Depends(get_reports)):
+                   reports: ReportUseCase = Depends(get_reports),
+                   context: AccessContext = Depends(access_context)):
+    # A permissão de cada relatório já foi conferida em `authorize` (REPORT_RULES, ADR-031).
     table = await reports.generate(report_key, start, end, status, format)
+    if report_key == "auditoria" and not clinical_content_allowed(context):
+        table.rows = [generalize_row(row) for row in table.rows]  # mesma regra de GET /audit-events
     if format == "json":
         return ReportUseCase.to_dto(table)
     return Response(content=RENDERERS[format](table), media_type=MEDIA_TYPES[format],

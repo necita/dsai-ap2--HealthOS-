@@ -15,6 +15,7 @@ from app.infrastructure.persistence.models.patient_model import PatientModel
 from app.infrastructure.persistence.models.professional_model import ProfessionalModel
 from app.infrastructure.persistence.models.schedule_model import ScheduleModel
 from app.infrastructure.persistence.models.user_model import UserModel
+from app.presentation.api.security import optional_context, require_permission
 
 APP_VERSION = "1.14.0"
 
@@ -37,8 +38,17 @@ async def health():
     return {"status": "ok"}
 
 
-@router.get("/status", summary="Estado da aplicação e do banco de dados")
-async def app_status(response: Response, session: AsyncSession = Depends(get_db)):
+@router.get("/status", summary="Estado da aplicação e do banco de dados (detalhe só para o administrador)")
+async def app_status(response: Response, session: AsyncSession = Depends(get_db),
+                     context=Depends(optional_context)):
+    if context is None or not context.can("system:monitor"):  # RS-14: sem detalhe nem contagens
+        try:
+            await session.execute(text("SELECT 1"))
+            healthy = True
+        except Exception:
+            healthy = False
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "ok" if healthy else "degraded", "version": APP_VERSION}
     database = {"dialect": engine.dialect.name}
     try:
         started = time.perf_counter()
@@ -63,6 +73,7 @@ async def app_status(response: Response, session: AsyncSession = Depends(get_db)
     }
 
 
-@router.get("/metrics", summary="Métricas de requisições desde o último reinício")
+@router.get("/metrics", summary="Métricas de requisições desde o último reinício",
+            dependencies=[Depends(require_permission("system:monitor"))])
 async def get_metrics():
     return metrics.snapshot()

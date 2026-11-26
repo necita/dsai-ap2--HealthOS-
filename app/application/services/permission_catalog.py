@@ -42,6 +42,9 @@ PERMISSIONS: dict[str, str] = {
     "finance:read": "Consultar financeiro",
     "finance:write": "Operar faturamento",
     "report:read": "Consultar relatórios gerenciais",
+    # Relatórios com pacientes e dados clínicos (consultas, exames, dispensações). Nenhum perfil
+    # recebe esta permissão na Fase 1: a matriz só prevê relatórios por perfil com o escopo da Fase 2.
+    "report:clinical": "Consultar relatórios com dados clínicos de pacientes",
     "summary:export": "Exportar o resumo do paciente",
     "search:use": "Usar a busca global",
     "audit:read": "Consultar a auditoria",

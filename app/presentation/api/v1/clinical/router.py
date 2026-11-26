@@ -9,7 +9,6 @@ import uuid
 from app.application.dtos.clinical_dto import ClinicalNoteCreateDTO, ClinicalNoteUpdateDTO, ClinicalNoteResponseDTO
 from app.application.use_cases.clinical_evolution_use_case import ClinicalEvolutionUseCase
 from app.infrastructure.persistence.repositories.sqlalchemy_clinical_repository import SQLAlchemyClinicalRepository
-from app.infrastructure.security.permission_checker import PermissionChecker
 from app.infrastructure.persistence.database import get_db
 from app.application.dtos.schedule_dto import ScheduleResponseDTO
 from app.application.use_cases.schedule_use_case import ScheduleUseCase
@@ -61,8 +60,7 @@ async def list_available_slots(session: AsyncSession = Depends(get_db)):
     slots = [SQLAlchemyScheduleRepository(session)._map_to_domain(row) for row in result.scalars().all()]
     return [schedule_response(slot) for slot in slots]
 
-@router.post("/availability", response_model=ScheduleResponseDTO, status_code=status.HTTP_201_CREATED,
-             dependencies=[Depends(PermissionChecker(["clinical:write"]))])
+@router.post("/availability", response_model=ScheduleResponseDTO, status_code=status.HTTP_201_CREATED)
 async def create_available_slot(request: AvailabilityCreateDTO, session: AsyncSession = Depends(get_db)):
     try:
         slot = await ScheduleUseCase(SQLAlchemyScheduleRepository(session)).create_availability_slot(
@@ -75,16 +73,14 @@ async def create_available_slot(request: AvailabilityCreateDTO, session: AsyncSe
             raise HTTPException(status_code=400, detail=getattr(exc, "message", str(exc))) from exc
         raise
 
-@router.post("/notes", response_model=ClinicalNoteResponseDTO, status_code=status.HTTP_201_CREATED,
-              dependencies=[Depends(PermissionChecker(["clinical:write"]))])
+@router.post("/notes", response_model=ClinicalNoteResponseDTO, status_code=status.HTTP_201_CREATED)
 async def create_note(
     request: ClinicalNoteCreateDTO,
     bridge: ClinicalNotesBridgeUseCase = Depends(get_notes_bridge)
 ):
     return await bridge.create(request)
 
-@router.get("/patients/{patient_id}/history", response_model=List[ClinicalNoteResponseDTO],
-             dependencies=[Depends(PermissionChecker(["clinical:read"]))])
+@router.get("/patients/{patient_id}/history", response_model=List[ClinicalNoteResponseDTO])
 async def get_history(
     patient_id: uuid.UUID,
     bridge: ClinicalNotesBridgeUseCase = Depends(get_notes_bridge)
@@ -115,8 +111,7 @@ async def book_appointment(request: AppointmentBookingDTO, session: AsyncSession
             raise HTTPException(status_code=400, detail=exc.message) from exc
         raise
 
-@router.patch("/notes/{note_id}/finalize", response_model=ClinicalNoteResponseDTO,
-              dependencies=[Depends(PermissionChecker(["clinical:write"]))])
+@router.patch("/notes/{note_id}/finalize", response_model=ClinicalNoteResponseDTO)
 async def finalize_note(
     note_id: uuid.UUID,
     bridge: ClinicalNotesBridgeUseCase = Depends(get_notes_bridge)
@@ -128,8 +123,7 @@ async def finalize_note(
     except NoteNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Nota não encontrada")
 
-@router.patch("/notes/{note_id}", response_model=ClinicalNoteResponseDTO,
-              dependencies=[Depends(PermissionChecker(["clinical:write"]))])
+@router.patch("/notes/{note_id}", response_model=ClinicalNoteResponseDTO)
 async def update_note(
     note_id: uuid.UUID,
     request: ClinicalNoteUpdateDTO,

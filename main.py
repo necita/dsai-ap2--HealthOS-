@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Path
+from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -40,6 +40,9 @@ from app.infrastructure.observability.request_logging import request_metrics_mid
 import logging
 from config.settings import settings
 from app.infrastructure.seed.demo_seed import seed_demo_data
+from app.infrastructure.seed.access_catalog import ensure_access_catalog, ensure_demo_accounts
+from app.infrastructure.security.passwords import UNUSABLE_PASSWORD
+from app.presentation.api.security import authorize
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -49,6 +52,7 @@ from app.infrastructure.persistence.models import (
     assistant_model,
     appointment_model,
     audit_model,
+    auth_model,
     billing_model,
     clinical_model,
     clinical_monitoring_model,
@@ -70,15 +74,25 @@ DEMO_DOCTOR_CPF = "11144477735"
 
 alert_scheduler = AlertScheduler(settings.ALERT_EVALUATION_INTERVAL_MINUTES)
 
+_PRODUCTION = settings.ENVIRONMENT == "production"
+
 app = FastAPI(
     title="HealthOS - Sistema Integrado de Gestão Hospitalar",
     description="Plataforma de gestão de saúde com Arquitetura Limpa",
-    version=APP_VERSION
+    version=APP_VERSION,
+    # RS-14: documentação da API desligada em produção.
+    docs_url=None if _PRODUCTION else "/docs",
+    redoc_url=None if _PRODUCTION else "/redoc",
+    openapi_url=None if _PRODUCTION else "/openapi.json",
 )
 
 @app.on_event("startup")
 async def initialize_database():
     """Cria tabelas ausentes para permitir executar a demonstração localmente."""
+    if settings.PATIENT_SCOPE_ENFORCED:
+        # Falha segura: sem a Fase 2 (escopo por paciente e por setor), ligar a variável liberaria
+        # o conteúdo clínico a qualquer conta autenticada.
+        raise RuntimeError("PATIENT_SCOPE_ENFORCED=True exige a Fase 2 do controle de acesso (ADR-031).")
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
 
@@ -90,7 +104,8 @@ async def initialize_database():
         if doctor is None:
             doctor = UserModel(
                 email="medico.demo@healthos.local",
-                password_hash="demo-only",
+                # Dono da agenda legada; não faz login (ADR-031).
+                password_hash=UNUSABLE_PASSWORD,
                 full_name="Médico da Demonstração",
                 cpf=DEMO_DOCTOR_CPF,
                 is_active=True,
@@ -101,6 +116,9 @@ async def initialize_database():
             # Bancos criados por versões anteriores usavam um CPF que a entidade
             # User rejeita, o que fazia a listagem de usuários falhar.
             doctor.cpf = DEMO_DOCTOR_CPF
+        # Senhas herdadas fora do formato scrypt (inclusive "demo-only") não são alteradas aqui:
+        # continuam gravadas como estão e nunca autenticam. A migração das credenciais será uma
+        # operação explícita e separada (SPEC de autenticação, "Migração de credenciais").
 
         now = datetime.now().replace(second=0, microsecond=0)
         last_day = now + timedelta(days=14)
@@ -137,6 +155,11 @@ async def initialize_database():
         await ensure_price_table(session)
         await session.commit()
 
+    # Perfis e permissões (catálogo no código) e contas fictícias de demonstração (ADR-031).
+    async with AsyncSessionLocal() as session:
+        await ensure_access_catalog(session)
+        await session.commit()
+
     if settings.SEED_DEMO_DATA:
         # Dados de demonstração nunca devem impedir o sistema de subir: em caso de erro, registra e segue.
         try:
@@ -146,6 +169,13 @@ async def initialize_database():
         except Exception:
             logging.getLogger("healthos.seed").exception("Falha ao gerar os dados de demonstração; o sistema segue sem eles.")
 
+    # Depois do seed, para as contas se ligarem a profissionais e pacientes fictícios.
+    if settings.DEMO_ACCOUNTS_PASSWORD or settings.DEMO_ADMIN_PASSWORD:
+        async with AsyncSessionLocal() as session:
+            report = await ensure_demo_accounts(session, settings.DEMO_ACCOUNTS_PASSWORD, settings.DEMO_ADMIN_PASSWORD)
+            await session.commit()
+        logging.getLogger("healthos.access").info("Contas de demonstração: %s", report)
+
     alert_scheduler.start()
 
 
@@ -153,43 +183,64 @@ async def initialize_database():
 async def stop_background_tasks():
     await alert_scheduler.stop()
 
-# Configuração de CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS (RS-08): o frontend é servido pela própria aplicação e não precisa de CORS. Origens extras
+# só por lista explícita em ALLOWED_ORIGINS; nunca "*" com credenciais.
+_EXTRA_ORIGINS = [o.strip().rstrip("/") for o in settings.ALLOWED_ORIGINS.split(",") if o.strip() and o.strip() != "*"]
+if _EXTRA_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_EXTRA_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Content-Type", "X-HealthOS-Request"],
+    )
 
 app.middleware("http")(request_metrics_middleware)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Cabeçalhos de segurança (RS-15). Respostas da API e das páginas não ficam em cache."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    if not request.url.path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 
 # Observabilidade (fora de /api para facilitar health checks do Render)
 app.include_router(system_router)
 
+# Toda rota de /api/v1 passa pela autorização: sessão, permissão do catálogo de rotas e bloqueio
+# provisório de conteúdo clínico (ADR-031). Rota sem permissão declarada é negada.
+_PROTECTED = [Depends(authorize)]
+
 # Registro de Rotas (Prefixos Únicos)
-app.include_router(auth_router, prefix="/api/v1", tags=["Autenticação"])
-app.include_router(user_router, prefix="/api/v1/admin", tags=["Administração de Usuários"])
-app.include_router(patient_router, prefix="/api/v1/admin/patients", tags=["Gestão de Pacientes"])
-app.include_router(alert_router, prefix="/api/v1/admin", tags=["Alertas Críticos"])
-app.include_router(pharmacy_router, prefix="/api/v1", tags=["Farmácia"])
-app.include_router(billing_router, prefix="/api/v1", tags=["Faturamento"])
-app.include_router(notification_router, prefix="/api/v1", tags=["Notificações"])
-app.include_router(clinical_router, prefix="/api/v1", tags=["Serviços Clínicos"])
+app.include_router(auth_router, prefix="/api/v1", tags=["Autenticação"], dependencies=_PROTECTED)
+app.include_router(user_router, prefix="/api/v1/admin", tags=["Administração de Usuários"], dependencies=_PROTECTED)
+app.include_router(patient_router, prefix="/api/v1/admin/patients", tags=["Gestão de Pacientes"],
+                   dependencies=_PROTECTED)
+app.include_router(alert_router, prefix="/api/v1/admin", tags=["Alertas Críticos"], dependencies=_PROTECTED)
+app.include_router(pharmacy_router, prefix="/api/v1", tags=["Farmácia"], dependencies=_PROTECTED)
+app.include_router(billing_router, prefix="/api/v1", tags=["Faturamento"], dependencies=_PROTECTED)
+app.include_router(notification_router, prefix="/api/v1", tags=["Notificações"], dependencies=_PROTECTED)
+app.include_router(clinical_router, prefix="/api/v1", tags=["Serviços Clínicos"], dependencies=_PROTECTED)
 
 # Módulos da expansão didática
 register_error_handlers(app)
-app.include_router(professionals_router, prefix="/api/v1")
-app.include_router(appointments_router, prefix="/api/v1")
-app.include_router(medical_records_router, prefix="/api/v1")
-app.include_router(clinical_monitoring_router, prefix="/api/v1")
-app.include_router(pharmacy_v2_router, prefix="/api/v1")
-app.include_router(engagement_router, prefix="/api/v1")
-app.include_router(dashboards_router, prefix="/api/v1")
-app.include_router(assistant_router, prefix="/api/v1")
-app.include_router(finance_router, prefix="/api/v1")
-app.include_router(reports_router, prefix="/api/v1")
-app.include_router(search_router, prefix="/api/v1")
+app.include_router(professionals_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(appointments_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(medical_records_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(clinical_monitoring_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(pharmacy_v2_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(engagement_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(dashboards_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(assistant_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(finance_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(reports_router, prefix="/api/v1", dependencies=_PROTECTED)
+app.include_router(search_router, prefix="/api/v1", dependencies=_PROTECTED)
 
 BASE_DIR = os.path.dirname(__file__)
 

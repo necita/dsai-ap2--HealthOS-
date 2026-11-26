@@ -8,7 +8,6 @@ from datetime import datetime
 
 from app.infrastructure.persistence.repositories.sqlalchemy_billing_repository import SQLAlchemyBillingRepository
 from app.application.use_cases.billing_use_case import BillingUseCase
-from app.infrastructure.security.permission_checker import PermissionChecker
 from app.domain.exceptions.base import DomainException
 from app.infrastructure.persistence.database import get_db
 
@@ -35,8 +34,7 @@ async def get_billing_use_case(session: AsyncSession = Depends(get_db)):
     repo = SQLAlchemyBillingRepository(session)
     return BillingUseCase(repo)
 
-@router.post("/invoices", description=LEGACY, status_code=status.HTTP_201_CREATED,
-              dependencies=[Depends(PermissionChecker(["billing:write"]))])
+@router.post("/invoices", description=LEGACY, status_code=status.HTTP_201_CREATED)
 async def create_invoice(request: InvoiceCreateDTO, use_case: BillingUseCase = Depends(get_billing_use_case)):
     try:
         return await use_case.create_invoice(
@@ -46,8 +44,7 @@ async def create_invoice(request: InvoiceCreateDTO, use_case: BillingUseCase = D
     except DomainException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
 
-@router.post("/invoices/{invoice_id}/charges", description=LEGACY,
-              dependencies=[Depends(PermissionChecker(["billing:write"]))])
+@router.post("/invoices/{invoice_id}/charges", description=LEGACY)
 async def add_charge(invoice_id: uuid.UUID, request: ChargeItemDTO, use_case: BillingUseCase = Depends(get_billing_use_case)):
     try:
         from app.domain.entities.billing import BillingType
@@ -58,8 +55,7 @@ async def add_charge(invoice_id: uuid.UUID, request: ChargeItemDTO, use_case: Bi
     except DomainException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
 
-@router.post("/invoices/{invoice_id}/finalize", description=LEGACY,
-              dependencies=[Depends(PermissionChecker(["billing:write"]))])
+@router.post("/invoices/{invoice_id}/finalize", description=LEGACY)
 async def finalize_invoice(invoice_id: uuid.UUID, use_case: BillingUseCase = Depends(get_billing_use_case)):
     try:
         return await use_case.finalize_invoice(invoice_id)
@@ -67,7 +63,6 @@ async def finalize_invoice(invoice_id: uuid.UUID, use_case: BillingUseCase = Dep
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
 
 @router.post("/invoices/{invoice_id}/pay", description=LEGACY,
-              dependencies=[Depends(PermissionChecker(["billing:write"]))],
               summary="Quita o saldo de uma fatura emitida (pagamentos parciais: /payments)")
 async def pay_invoice(invoice_id: uuid.UUID, use_case: BillingUseCase = Depends(get_billing_use_case)):
     try:

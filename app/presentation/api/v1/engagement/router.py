@@ -3,7 +3,7 @@ from datetime import date, datetime, time
 from typing import Literal, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dtos.common import Page
@@ -23,7 +23,12 @@ from app.infrastructure.persistence.repositories.sqlalchemy_alert_detector impor
 from app.infrastructure.persistence.repositories.sqlalchemy_engagement_repository import (
     SQLAlchemyAuditRepository, SQLAlchemyInboxRepository, SQLAlchemySystemAlertRepository,
 )
+from app.application.services.access_context import AccessContext
+from app.application.services.audit_redaction import (
+    generalize_counts, generalize_event, keeps_content, system_event_types,
+)
 from app.presentation.api.dependencies import get_events
+from app.presentation.api.security import access_context, clinical_content_allowed
 
 router = APIRouter()
 
@@ -94,29 +99,55 @@ async def resolve_alert(alert_id: uuid.UUID, request: ResolveDTO, engine: AlertE
 
 # ---------------------------------------------------------------- notificações
 
+def _own_inbox(context: AccessContext, audience: Audience, recipient_id: Optional[uuid.UUID],
+               sector: Optional[Sector]) -> None:
+    """A caixa consultada precisa ser a da sessão (ADR-031, RS-13). Valor ausente segue para a
+    validação do caso de uso (400); valor de outra pessoa ou setor devolve 403."""
+    own = {Audience.PATIENT: context.patient_id, Audience.PROFESSIONAL: context.professional_id}
+    if audience in own and recipient_id is not None and recipient_id != own[audience]:
+        raise HTTPException(status_code=403, detail="Só a própria caixa de notificações pode ser consultada.")
+    if audience == Audience.SECTOR and sector is not None and sector.value != context.sector:
+        raise HTTPException(status_code=403, detail="Só a caixa de notificações do próprio setor pode ser consultada.")
+
+
+def _owns(context: AccessContext, notification) -> bool:
+    if notification.audience == Audience.PATIENT:
+        return context.patient_id is not None and notification.recipient_id == context.patient_id
+    if notification.audience == Audience.PROFESSIONAL:
+        return context.professional_id is not None and notification.recipient_id == context.professional_id
+    return context.sector is not None and notification.sector is not None and notification.sector.value == context.sector
+
+
 @router.get("/inbox", response_model=Page[InboxNotificationDTO], tags=["Notificações Internas"])
 async def list_inbox(audience: Audience, recipient_id: Optional[uuid.UUID] = None, sector: Optional[Sector] = None,
                      status: Optional[list[InboxStatus]] = Query(None), category: Optional[NotificationCategory] = None,
                      limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
-                     use_case: InboxUseCase = Depends(get_inbox)):
+                     use_case: InboxUseCase = Depends(get_inbox), context: AccessContext = Depends(access_context)):
+    _own_inbox(context, audience, recipient_id, sector)
     return await use_case.page(_inbox_query(audience, recipient_id, sector, status, category, limit, offset))
 
 
 @router.get("/inbox/counts", response_model=InboxCountsDTO, tags=["Notificações Internas"])
 async def inbox_counts(audience: Audience, recipient_id: Optional[uuid.UUID] = None, sector: Optional[Sector] = None,
-                       use_case: InboxUseCase = Depends(get_inbox)):
+                       use_case: InboxUseCase = Depends(get_inbox), context: AccessContext = Depends(access_context)):
+    _own_inbox(context, audience, recipient_id, sector)
     return await use_case.counts(_inbox_query(audience, recipient_id, sector))
 
 
 @router.post("/inbox/mark-all-read", tags=["Notificações Internas"])
 async def mark_all_read(audience: Audience, recipient_id: Optional[uuid.UUID] = None, sector: Optional[Sector] = None,
-                        use_case: InboxUseCase = Depends(get_inbox)):
+                        use_case: InboxUseCase = Depends(get_inbox), context: AccessContext = Depends(access_context)):
+    _own_inbox(context, audience, recipient_id, sector)
     return {"updated": await use_case.mark_all_read(_inbox_query(audience, recipient_id, sector))}
 
 
 @router.post("/inbox/{notification_id}/{action}", response_model=InboxNotificationDTO, tags=["Notificações Internas"])
 async def change_notification(notification_id: uuid.UUID, action: Literal["read", "unread", "archive", "unarchive"],
-                              use_case: InboxUseCase = Depends(get_inbox)):
+                              use_case: InboxUseCase = Depends(get_inbox),
+                              context: AccessContext = Depends(access_context)):
+    notification = await use_case.repo.get(notification_id)
+    if notification is None or not _owns(context, notification):
+        raise HTTPException(status_code=404, detail="Notificação não encontrada.")
     return await use_case.change(notification_id, action)
 
 
@@ -127,13 +158,27 @@ async def search_audit(event_type: Optional[list[EventType]] = Query(None), enti
                        entity_id: Optional[uuid.UUID] = None, patient_id: Optional[uuid.UUID] = None,
                        date_from: Optional[date] = None, date_to: Optional[date] = None,
                        limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
-                       use_case: AuditUseCase = Depends(get_audit)):
-    return await use_case.search(AuditFilters(
+                       use_case: AuditUseCase = Depends(get_audit),
+                       context: AccessContext = Depends(access_context)):
+    full = clinical_content_allowed(context)
+    if not full:  # ex.: administrador do sistema (ADR-031): nenhum filtro pode revelar paciente ou tipo clínico
+        if patient_id is not None:
+            raise HTTPException(status_code=403, detail="Filtro por paciente restrito a perfis clínicos.")
+        if event_type and not all(keeps_content(t) for t in event_type):
+            raise HTTPException(status_code=403, detail="Filtro por tipo de evento clínico restrito a perfis clínicos.")
+        if (entity_id is not None or entity_type) and not event_type:
+            event_type = system_event_types()  # busca por entidade: só eventos de sistema
+    page = await use_case.search(AuditFilters(
         event_types=event_type or [], entity_type=entity_type, entity_id=entity_id, patient_id=patient_id,
         date_from=datetime.combine(date_from, time.min) if date_from else None,
         date_to=datetime.combine(date_to, time.max) if date_to else None, limit=limit, offset=offset))
+    if not full:
+        page.items = [generalize_event(e) for e in page.items]
+    return page
 
 
 @router.get("/audit-events/counts", tags=["Auditoria Didática"], summary="Quantidade de eventos por tipo")
-async def audit_counts(date_from: Optional[date] = None, use_case: AuditUseCase = Depends(get_audit)):
-    return await use_case.counts(datetime.combine(date_from, time.min) if date_from else None)
+async def audit_counts(date_from: Optional[date] = None, use_case: AuditUseCase = Depends(get_audit),
+                       context: AccessContext = Depends(access_context)):
+    counts = await use_case.counts(datetime.combine(date_from, time.min) if date_from else None)
+    return counts if clinical_content_allowed(context) else generalize_counts(counts)

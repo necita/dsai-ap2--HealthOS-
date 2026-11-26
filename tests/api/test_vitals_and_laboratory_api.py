@@ -49,7 +49,7 @@ def test_vital_signs_over_http(client, patient):
     assert {m["metric"] for m in summary["metrics"]} >= {"bmi", "temperature", "oxygen_saturation"}
 
 
-def test_exam_lifecycle_over_http(client, patient, validator):
+def test_exam_lifecycle_over_http(client, client_as, patient, validator):
     tsh = next(t for t in client.get(f"{API}/exam-types").json() if t["code"] == "TSH")
     exam = client.post(f"{API}/exam-requests", json={"patient_id": patient["id"], "exam_type_id": tsh["id"]})
     assert exam.status_code == 201
@@ -63,7 +63,9 @@ def test_exam_lifecycle_over_http(client, patient, validator):
     assert client.post(f"{API}/exam-requests/{eid}/results", json={"values": {"TSH": 9999}}).status_code == 400
     resulted = client.post(f"{API}/exam-requests/{eid}/results", json={"values": {"TSH": 6.25}}).json()
     assert resulted["results"][0]["flag"] == "ALTO"
-    client.post(f"{API}/exam-requests/{eid}/validate", json={"professional_id": validator["id"]})
+    # O validador é o profissional da sessão (ADR-031).
+    client_as(professional_id=validator["id"]).post(f"{API}/exam-requests/{eid}/validate",
+                                                    json={"professional_id": validator["id"]})
     released = client.post(f"{API}/exam-requests/{eid}/release").json()
     assert released["status"] == "LIBERADO" and released["allowed_transitions"] == []
     assert client.post(f"{API}/exam-requests/{eid}/cancel", json={"reason": "tarde demais"}).status_code == 409

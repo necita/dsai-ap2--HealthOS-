@@ -68,11 +68,13 @@ def test_booking_flow(client, patient_id):
     assert [a["id"] for a in appointments] == [slot_id]
 
 
-def test_clinical_note_becomes_immutable(client, patient_id):
+def test_clinical_note_becomes_immutable(client, login_existing, patient_id):
     doctor_id = client.get(f"{API}/clinical/availability").json()[0]["doctor_id"]
-    note = client.post(f"{API}/clinical/notes", json={
-        "patient_id": patient_id, "doctor_id": doctor_id, "content": "Evolução fictícia de teste.",
-    })
+    body = {"patient_id": patient_id, "doctor_id": doctor_id, "content": "Evolução fictícia de teste."}
+    # O autor precisa ser o usuário (ou profissional) da sessão (ADR-031).
+    assert client.post(f"{API}/clinical/notes", json=body).status_code == 403
+    legacy_doctor = login_existing("medico.demo@healthos.local")
+    note = legacy_doctor.post(f"{API}/clinical/notes", json=body)
     assert note.status_code == 201
     note_id = note.json()["id"]
 
@@ -132,25 +134,28 @@ def test_billing_flow(client, patient_id):
     assert float(summary[0]["patient_share"]) == pytest.approx(40.0)
 
 
-def test_notifications(client, patient_id):
+def test_notifications(client, client_as, patient_id):
     sent = client.post(f"{API}/notifications/send", json={
         "patient_id": patient_id, "type": "LEMBRETE_CONSULTA", "title": "Lembrete", "message": "Consulta amanhã",
     })
     assert sent.status_code == 201
     notification_id = sent.json()["id"]
-    assert notification_id in [n["id"] for n in client.get(f"{API}/notifications/me", params={"patient_id": patient_id}).json()]
+    # "Minhas notificações": só as do paciente da sessão (ADR-031).
+    assert client.get(f"{API}/notifications/me", params={"patient_id": patient_id}).status_code == 403
+    own = client_as(patient_id=patient_id)
+    assert notification_id in [n["id"] for n in own.get(f"{API}/notifications/me", params={"patient_id": patient_id}).json()]
 
     assert client.patch(f"{API}/notifications/{notification_id}/read").status_code == 200
-    assert client.get(f"{API}/notifications/me", params={"patient_id": patient_id}).json() == []
+    assert own.get(f"{API}/notifications/me", params={"patient_id": patient_id}).json() == []
 
     no_recipient = client.post(f"{API}/notifications/send", json={"type": "LEMBRETE_CONSULTA", "title": "x", "message": "y"})
     assert no_recipient.status_code == 400
 
 
-def test_clinical_note_with_professional_id_becomes_evolution(client, patient_id):
+def test_clinical_note_with_professional_id_becomes_evolution(client, client_as, patient_id):
     doctor = client.post(f"{API}/professionals", json={
         "full_name": "Dra. Ponte (fictícia)", "professional_type": "MEDICO", "registry_number": "CRM-PONTE 1"}).json()
-    note = client.post(f"{API}/clinical/notes", json={
+    note = client_as(professional_id=doctor["id"]).post(f"{API}/clinical/notes", json={
         "patient_id": patient_id, "doctor_id": doctor["id"], "content": "Evolução fictícia pelo portal."})
     assert note.status_code == 201, note.text
     body = note.json()
@@ -170,7 +175,9 @@ def test_clinical_note_with_professional_id_becomes_evolution(client, patient_id
     assert {e["id"]: e["status"] for e in evolutions}[note_id] == "ASSINADA"
 
 
-def test_nursing_sector_inbox_is_accepted(client):
-    response = client.get(f"{API}/inbox", params={"audience": "SETOR", "sector": "ENFERMAGEM"})
+def test_nursing_sector_inbox_is_accepted(client, client_as):
+    nursing = client_as(sector="ENFERMAGEM")  # a caixa do setor é a da sessão (ADR-031)
+    response = nursing.get(f"{API}/inbox", params={"audience": "SETOR", "sector": "ENFERMAGEM"})
     assert response.status_code == 200
-    assert client.get(f"{API}/inbox/counts", params={"audience": "SETOR", "sector": "ENFERMAGEM"}).status_code == 200
+    assert nursing.get(f"{API}/inbox/counts", params={"audience": "SETOR", "sector": "ENFERMAGEM"}).status_code == 200
+    assert client.get(f"{API}/inbox", params={"audience": "SETOR", "sector": "ENFERMAGEM"}).status_code == 403

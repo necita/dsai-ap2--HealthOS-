@@ -15,7 +15,7 @@ def patient(client):
 
 
 @pytest.fixture(scope="module")
-def released_exam(client, patient):
+def released_exam(client, client_as, patient):
     glicemia = next(t for t in client.get(f"{API}/exam-types").json() if t["code"] == "GLI")
     validator = client.post(f"{API}/professionals", json={
         "full_name": "Validador Financeiro (fictício)", "professional_type": "OUTRO",
@@ -24,7 +24,9 @@ def released_exam(client, patient):
     client.post(f"{API}/exam-requests/{eid}/collect")
     client.post(f"{API}/exam-requests/{eid}/start-processing")
     client.post(f"{API}/exam-requests/{eid}/results", json={"values": {"GLI": 92}})
-    client.post(f"{API}/exam-requests/{eid}/validate", json={"professional_id": validator["id"]})
+    # O validador é o profissional da sessão (ADR-031).
+    client_as(professional_id=validator["id"]).post(f"{API}/exam-requests/{eid}/validate",
+                                                    json={"professional_id": validator["id"]})
     assert client.post(f"{API}/exam-requests/{eid}/release").json()["status"] == "LIBERADO"
     return eid
 
