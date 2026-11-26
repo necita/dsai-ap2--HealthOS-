@@ -11,6 +11,8 @@ from app.domain.entities.inbox import (
 )
 from app.domain.entities.system_alert import AlertCategory, AlertLevel, SystemAlert, SystemAlertStatus
 from app.domain.events import DomainEvent, EventType
+from app.application.services.access_context import current_actor
+from app.infrastructure.persistence.models.auth_model import AuditEventActorModel
 from app.infrastructure.persistence.models.engagement_model import (
     AuditEventModel, InboxNotificationModel, SystemAlertModel,
 )
@@ -39,6 +41,12 @@ class SQLAlchemyAuditRepository(AuditRepository):
             summary=event.summary[:500], data=_json_safe(event.data))
         self.session.add(model)
         await self.session.flush()
+        # Autor da ação, sempre o da sessão validada (ADR-031). Eventos sem usuário (ex.: avaliação
+        # periódica de alertas) ficam sem autor.
+        actor = current_actor.get()
+        if actor is not None:
+            self.session.add(AuditEventActorModel(audit_event_id=model.id, user_id=actor.user_id, role=actor.role))
+            await self.session.flush()
         return model.id
 
     async def search(self, filters: AuditFilters):

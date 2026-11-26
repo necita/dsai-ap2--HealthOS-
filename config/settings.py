@@ -25,6 +25,23 @@ class Settings(BaseSettings):
     # e comparados com o relógio do processo; servidores Linux (Render) rodam em UTC por padrão.
     APP_TIMEZONE: str = "America/Belem"
 
+    # --- Autenticação e controle de acesso (ADR-031) ---------------------------------------
+    # "production" desliga /docs, /redoc e /openapi.json.
+    ENVIRONMENT: Literal["development", "production"] = "development"
+    SESSION_IDLE_MINUTES: int = 30
+    SESSION_ABSOLUTE_HOURS: int = 8
+    # "auto": cookie Secure quando a requisição chega por HTTPS.
+    COOKIE_SECURE: Literal["auto", "true", "false"] = "auto"
+    # Origens extras aceitas em requisições que alteram dados (separadas por vírgula). A própria
+    # origem do sistema é sempre aceita. Nunca "*".
+    ALLOWED_ORIGINS: str = ""
+    # Contas fictícias de demonstração: só são criadas quando a senha existe no ambiente.
+    DEMO_ACCOUNTS_PASSWORD: Optional[str] = None
+    DEMO_ADMIN_PASSWORD: Optional[str] = None
+    # Escopo por paciente e por setor (Fase 2). Desligado, as rotas de conteúdo clínico ficam
+    # restritas às contas de demonstração clínicas. Ligar exige a Fase 2 implementada.
+    PATIENT_SCOPE_ENFORCED: bool = False
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 settings = Settings()
