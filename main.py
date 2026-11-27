@@ -75,9 +75,12 @@ DEMO_DOCTOR_CPF = "11144477735"
 alert_scheduler = AlertScheduler(settings.ALERT_EVALUATION_INTERVAL_MINUTES)
 
 _PRODUCTION = settings.ENVIRONMENT == "production"
-if _PRODUCTION and production_config_problems(settings):
-    # Falha já na importação: sem origem https:// explícita o login seria recusado atrás do proxy.
-    raise RuntimeError("Configuração de produção incompleta: " + " ".join(production_config_problems(settings)))
+# Falha já na importação: sem origem https:// explícita o login seria recusado atrás do proxy, e
+# sem proxies confiáveis todos os visitantes dividiriam o limite de tentativas por IP.
+_PRODUCTION_PROBLEMS = (production_config_problems(settings, os.environ.get("FORWARDED_ALLOW_IPS"))
+                        if _PRODUCTION else [])
+if _PRODUCTION_PROBLEMS:
+    raise RuntimeError("Configuração de produção incompleta: " + " ".join(_PRODUCTION_PROBLEMS))
 
 app = FastAPI(
     title="HealthOS - Sistema Integrado de Gestão Hospitalar",

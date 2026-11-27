@@ -46,9 +46,44 @@ def allowed_origins(request: Request) -> set[str]:
     return {own} | extra
 
 
-def production_config_problems(config) -> list[str]:
-    """Configurações obrigatórias em ENVIRONMENT=production (a aplicação recusa subir sem elas)."""
+SECRET_KEY_MIN_LENGTH = 32
+# Valores publicados no repositório (modelo .env.example, exemplos do README/Dockerfile e testes):
+# quem lê o código conhece estas chaves, então elas nunca valem em produção.
+KNOWN_SECRET_KEYS = frozenset({
+    "troque-por-um-valor-qualquer",
+    "dev",
+    "test-only-secret",
+    "chave-ficticia-somente-testes-0000000000",
+})
+
+
+def secret_key_problem(value: Optional[str]) -> Optional[str]:
+    """Motivo para recusar a SECRET_KEY em produção (nunca repete o valor na mensagem)."""
+    key = value or ""
+    if not key.strip():
+        return "SECRET_KEY não pode ser vazia."
+    if key.strip().lower() in KNOWN_SECRET_KEYS:
+        return "SECRET_KEY usa um valor publicado no repositório; gere um valor aleatório."
+    if len(key) < SECRET_KEY_MIN_LENGTH:
+        return f"SECRET_KEY deve ter pelo menos {SECRET_KEY_MIN_LENGTH} caracteres aleatórios."
+    return None
+
+
+def production_config_problems(config, forwarded_allow_ips: Optional[str]) -> list[str]:
+    """Configurações obrigatórias em ENVIRONMENT=production (a aplicação recusa subir sem elas).
+
+    `forwarded_allow_ips` é a variável FORWARDED_ALLOW_IPS do uvicorn. Em produção o X-Forwarded-For
+    não é aceito (--no-proxy-headers; o limite por IP fica desligado): qualquer valor nela faria o
+    uvicorn confiar em endereços que o Render não documenta, e por isso é recusado.
+    A SECRET_KEY ausente já impede a leitura das configurações; aqui se recusa a vazia, a curta e
+    a conhecida.
+    """
     problems = []
+    key_problem = secret_key_problem(getattr(config, "SECRET_KEY", None))
+    if key_problem:
+        problems.append(key_problem)
+    if (forwarded_allow_ips or "").strip():
+        problems.append("FORWARDED_ALLOW_IPS não deve ser definida em produção: o X-Forwarded-For não é aceito.")
     origins = configured_origins(config.ALLOWED_ORIGINS)
     if not origins:
         problems.append("ALLOWED_ORIGINS deve conter o endereço público do serviço (https://...).")

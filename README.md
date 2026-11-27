@@ -65,16 +65,16 @@ Acesse `http://127.0.0.1:8000/` (portal), `/app/painel`, `/app/prontuario`, `/ap
 | Variável | Obrigatória | Padrão / exemplo | Para quê |
 |---|---|---|---|
 | `DATABASE_URL` | sim | `sqlite:///./app.db` | Banco. `postgres://`/`postgresql://` também funcionam (driver asyncpg) |
-| `SECRET_KEY` | sim | qualquer texto | Endpoint legado de login (demonstração) |
+| `SECRET_KEY` | sim | valor aleatório longo | Chave HMAC que guarda e-mail e IP das tentativas de login só como hash. No Render é gerada pelo Blueprint (`generateValue: true`); nunca no repositório. Em produção precisa ter 32 caracteres ou mais e não pode ser um valor publicado aqui (`.env.example`, exemplos, testes) |
 | `SEED_DEMO_DATA` | não | `False` | `True` cria os dados fictícios na inicialização (idempotente) |
 | `APP_TIMEZONE` | não | `America/Belem` | Fuso dos horários; servidores Linux rodam em UTC. Alternativa sem base de fusos: `<-03>3` |
 | `ALERT_EVALUATION_INTERVAL_MINUTES` | não | `15` | Avaliação automática de alertas (`0` desliga) |
 | `AI_PROVIDER` | não | `demo` | `anthropic` usa o modelo real (requer `requirements-ai.txt` e `ANTHROPIC_API_KEY`) |
 | `PORT` | só no Render/Docker | definida pela plataforma | Porta usada no comando de start |
-| `ENVIRONMENT` | em produção | `development` | `production` desliga `/docs`, `/redoc` e `/openapi.json` e exige as duas variáveis abaixo |
+| `ENVIRONMENT` | em produção | `development` | `production` desliga `/docs`, `/redoc` e `/openapi.json`, desliga o limite de login por IP e exige `ALLOWED_ORIGINS`, `COOKIE_SECURE` e `SECRET_KEY` forte |
 | `ALLOWED_ORIGINS` | em produção | `https://<servico>.onrender.com` | Origens aceitas nas requisições que alteram dados; em produção só valem as `https://` listadas aqui |
 | `COOKIE_SECURE` | em produção | `auto` (local) / `true` (produção) | Marca o cookie de sessão como Secure; atrás do proxy do Render precisa ser `true` |
-| `FORWARDED_ALLOW_IPS` | em produção | vazio = só `127.0.0.1` | Proxies cujos `X-Forwarded-For`/`-Proto` são aceitos (lido pelo uvicorn). Nunca `*` |
+| `FORWARDED_ALLOW_IPS` | não definir em produção | — | Lida pelo uvicorn. Em produção o `X-Forwarded-For` não é aceito (`--no-proxy-headers`) e, com a variável definida, a aplicação não inicia |
 | `DEMO_ACCOUNTS_PASSWORD`, `DEMO_ADMIN_PASSWORD` | não | — | Criam as contas fictícias de demonstração. Só no painel ou no ambiente local; nunca no repositório |
 
 ### Deploy no Render
@@ -83,31 +83,56 @@ O AP2 tem serviço próprio no Render (`dsai-ap2-healthos`, em [`render.yaml`](r
 como Blueprint novo a partir deste repositório. O serviço do AP1 não é reutilizado nem alterado.
 
 - **Build Command:** `pip install -r requirements.txt`
-- **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers`
+- **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT --no-proxy-headers`
 - **Python:** 3.13 (`.python-version`). Se `PYTHON_VERSION` estiver definida no painel, ela
   prevalece: mantenha-a em 3.13.x — o padrão atual do Render (3.14) não tem pacotes para as versões
   fixadas.
-- **Environment** (valores secretos só no painel): `ENVIRONMENT=production`,
-  `ALLOWED_ORIGINS=https://<endereço do serviço>`, `COOKIE_SECURE=true`, `FORWARDED_ALLOW_IPS`,
-  `DATABASE_URL`, `SECRET_KEY` (gerada pelo Render), `SEED_DEMO_DATA=False` e, se houver
-  demonstração, `DEMO_ACCOUNTS_PASSWORD` e `DEMO_ADMIN_PASSWORD`.
+- **Environment:** o Blueprint já define `ENVIRONMENT=production`, `COOKIE_SECURE=true`,
+  `SEED_DEMO_DATA=False` e `DEMO_READ_ONLY=true`, e gera
+  `SECRET_KEY` uma única vez, na criação do serviço (`generateValue: true`; o valor fica só no
+  Render e se mantém entre deploys). Ficam para o painel: `ALLOWED_ORIGINS=https://<endereço do
+  serviço>`, `DATABASE_URL` e, se houver demonstração, `DEMO_ACCOUNTS_PASSWORD` e
+  `DEMO_ADMIN_PASSWORD`.
+- **SECRET_KEY em serviço criado sem Blueprint:** cadastre-a no painel com um valor aleatório
+  longo, por exemplo o resultado de `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+  Trocar a chave zera o histórico de tentativas de login (os limites recomeçam); as sessões ativas
+  não dependem dela.
 - **Banco (Supabase):** use a URL do *session pooler* (porta 5432) com `?sslmode=require`. O modo
   *transaction* (porta 6543) não é compatível com a configuração atual do driver asyncpg.
 
-Em produção a aplicação recusa iniciar sem `ALLOWED_ORIGINS` (só `https://`) e sem
-`COOKIE_SECURE=true`. As tabelas novas são criadas na inicialização; as existentes não são alteradas.
+Em produção a aplicação recusa iniciar sem `ALLOWED_ORIGINS` (só `https://`), sem
+`COOKIE_SECURE=true`, com `FORWARDED_ALLOW_IPS` definida e com `SECRET_KEY` ausente, vazia, com
+menos de 32 caracteres ou igual a um valor publicado no repositório (`.env.example`, exemplos,
+testes). As tabelas novas são criadas na inicialização; as existentes não são alteradas.
 
-#### Proxy confiável
+#### Proxy e limite de tentativas
 
-O HTTPS termina no proxy do Render. O uvicorn só aceita `X-Forwarded-For` e `X-Forwarded-Proto` de
-conexões vindas dos endereços em `FORWARDED_ALLOW_IPS` e, nesse caso, usa como IP do cliente o
-primeiro endereço não confiável lido da direita para a esquerda — o que o cliente escreve à esquerda
-é ignorado. Esse IP alimenta o limite de tentativas de login por IP.
+O HTTPS termina no balanceador do Render, e a conexão chega à aplicação a partir de um endereço
+interno. O Render não documenta os endereços do balanceador e, pelos relatos da equipe e de
+usuários, acrescenta o IP do cliente ao `X-Forwarded-For` sem apagar o que o cliente enviou. Não há,
+portanto, forma comprovada de identificar o IP real do visitante. Decisão:
 
-- Não use `*`: com `*` o uvicorn usa o primeiro endereço do cabeçalho, que o cliente controla.
-- Preencha `FORWARDED_ALLOW_IPS` só depois de conferir, no próprio serviço, de que endereços chegam
-  as conexões do proxy. Enquanto estiver vazia, os cabeçalhos são ignorados: o login continua
-  seguro, mas todos os acessos contam como um único IP no limite por IP (20 falhas em 15 minutos).
+- **O `X-Forwarded-For` não é aceito:** o start usa `--no-proxy-headers`, e com
+  `FORWARDED_ALLOW_IPS` definida a aplicação não inicia em produção. O cliente não escolhe o IP
+  visto pela aplicação.
+- **Em produção o limite por IP (20 falhas em 15 minutos) fica desligado.** Com o endereço interno
+  do balanceador, todos os visitantes dividiriam esse contador, e qualquer pessoa bloquearia o
+  login de todas. Em desenvolvimento ele continua ativo.
+- **O limite por conta continua:** 5 falhas em 15 minutos bloqueiam a conta (resposta 429, mesmo
+  com a senha certa), com a tentativa registrada só como hash.
+- O cookie Secure (`COOKIE_SECURE=true`) e a lista de origens (`ALLOWED_ORIGINS`) não dependem de
+  `X-Forwarded-Proto`, que também deixa de ser lido.
+
+Risco residual:
+
+- Sem limite por IP, quem tenta uma senha comum em muitas contas diferentes (*password spraying*)
+  só é contido pelo limite de cada conta: até 5 tentativas por conta a cada 15 minutos.
+- Quem conhece um e-mail pode bloquear o login daquela conta por 15 minutos com senhas erradas
+  (já era assim antes; o bloqueio é temporário e não revela se a conta existe).
+- O `ip_hash` das tentativas passa a registrar o endereço interno do balanceador; não serve para
+  identificar visitantes.
+- Para reativar o limite por IP será preciso um IP de cliente comprovado (por exemplo, um proxy
+  próprio à frente do Render que substitua o cabeçalho e cuja origem a aplicação possa verificar).
 
 ### Dados de demonstração
 

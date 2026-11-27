@@ -11,14 +11,16 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     # O Render informa a porta em $PORT; 0.0.0.0 aceita conexões vindas do proxy do Render.
-    # --proxy-headers: X-Forwarded-For/-Proto só são aceitos quando a conexão vem de um proxy
-    # listado em FORWARDED_ALLOW_IPS (lido pelo próprio uvicorn). Sem a variável, só 127.0.0.1 é
-    # confiável e os cabeçalhos enviados pelo cliente são ignorados. Nunca usar "*": com "*" o
-    # uvicorn usa o primeiro endereço do X-Forwarded-For, que o cliente escreve livremente.
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers
+    # --no-proxy-headers: X-Forwarded-For e X-Forwarded-Proto nunca são aceitos. O Render não
+    # documenta os endereços do balanceador e acrescenta ao X-Forwarded-For o que o cliente enviou;
+    # sem IP de cliente comprovado, o limite de tentativas por IP fica desligado em produção e vale
+    # o limite por conta (README, "Proxy e limite de tentativas"). Não definir FORWARDED_ALLOW_IPS:
+    # em produção a aplicação não inicia com ela.
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --no-proxy-headers
     healthCheckPath: /health
     envVars:
-      # "production" desliga /docs, /redoc e /openapi.json e exige ALLOWED_ORIGINS e COOKIE_SECURE.
+      # "production" desliga /docs, /redoc e /openapi.json, desliga o limite de login por IP e exige
+      # ALLOWED_ORIGINS, COOKIE_SECURE e uma SECRET_KEY forte.
       - key: ENVIRONMENT
         value: production
       # Endereço público do serviço, com https:// (ex.: https://<nome-do-servico>.onrender.com).
@@ -28,14 +30,12 @@ services:
       # O HTTPS termina no proxy do Render: o cookie de sessão precisa ser marcado Secure explicitamente.
       - key: COOKIE_SECURE
         value: "true"
-      # Rede ou endereços do proxy do Render, separados por vírgula. Preencher só depois de
-      # conferir no próprio serviço de onde chegam as conexões (ver README, "Proxy confiável").
-      - key: FORWARDED_ALLOW_IPS
-        sync: false
       # PostgreSQL (Supabase, session pooler, com sslmode=require): a URL fica só no painel.
       # postgres:// e postgresql:// são convertidas para o driver asyncpg.
       - key: DATABASE_URL
         sync: false
+      # Gerada pelo Render na criação do serviço (aleatória, mais de 32 caracteres) e mantida entre
+      # deploys. Em produção, vazia, curta (< 32) ou publicada no repositório impede a inicialização.
       - key: SECRET_KEY
         generateValue: true
       # True cria os dados fictícios de demonstração na inicialização (idempotente: não duplica).

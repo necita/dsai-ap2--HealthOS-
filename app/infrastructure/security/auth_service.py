@@ -61,6 +61,18 @@ def keyed_digest(value: str) -> str:
     return hmac.new(settings.SECRET_KEY.encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+def ip_limit_enabled() -> bool:
+    """Limite de tentativas por IP: desligado em produção.
+
+    Atrás do Render a conexão chega de um endereço interno do balanceador, e o Render não documenta
+    os endereços do balanceador nem garante o X-Forwarded-For (ele acrescenta ao que o cliente
+    enviou). Sem um IP de cliente comprovado, um limite por IP faria todos os visitantes dividirem
+    o mesmo contador ou deixaria o cliente escolher o próprio IP. Em produção vale só o limite
+    por conta (MAX_FAILURES_PER_ACCOUNT); ver README, "Proxy e limite de tentativas".
+    """
+    return settings.ENVIRONMENT != "production"
+
+
 def normalize_email(email: str) -> str:
     return (email or "").strip().lower()
 
@@ -137,7 +149,8 @@ class AuthService(_Base):
 
         blocked_account = await self._recent_failures(AuthLoginAttemptModel.email_hash, email_hash, now) \
             >= MAX_FAILURES_PER_ACCOUNT
-        blocked_ip = await self._recent_failures(AuthLoginAttemptModel.ip_hash, ip_hash, now) >= MAX_FAILURES_PER_IP
+        blocked_ip = ip_limit_enabled() and \
+            await self._recent_failures(AuthLoginAttemptModel.ip_hash, ip_hash, now) >= MAX_FAILURES_PER_IP
         if blocked_account or blocked_ip:
             burn_verification_time(password)
             await self._publish(EventType.LOGIN_BLOCKED, failure_entity,
