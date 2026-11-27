@@ -4,15 +4,13 @@ Sistema de gerenciamento para serviços de saúde desenvolvido como atividade ac
 
 ## 🚀 Aplicação Online
 
-Acesse a aplicação:
-
-**[HealthOS — Aplicação Online](https://dsai-ap1-healthos.onrender.com/)**
+O HealthOS AP2 ainda não foi publicado. O endereço do serviço próprio do AP2 será incluído aqui
+depois da primeira publicação (o serviço do AP1 não é usado por esta versão).
 
 ## 📚 Documentação da API
 
-A documentação interativa da API pode ser acessada pelo Swagger:
-
-**[Swagger / OpenAPI](https://dsai-ap1-healthos.onrender.com/docs)**
+A documentação interativa (Swagger em `/docs`, ReDoc em `/redoc`) existe só na execução local.
+Em produção (`ENVIRONMENT=production`) ela é desligada, junto com `/openapi.json`.
 
 ## 🛠️ Tecnologias
 
@@ -73,22 +71,43 @@ Acesse `http://127.0.0.1:8000/` (portal), `/app/painel`, `/app/prontuario`, `/ap
 | `ALERT_EVALUATION_INTERVAL_MINUTES` | não | `15` | Avaliação automática de alertas (`0` desliga) |
 | `AI_PROVIDER` | não | `demo` | `anthropic` usa o modelo real (requer `requirements-ai.txt` e `ANTHROPIC_API_KEY`) |
 | `PORT` | só no Render/Docker | definida pela plataforma | Porta usada no comando de start |
+| `ENVIRONMENT` | em produção | `development` | `production` desliga `/docs`, `/redoc` e `/openapi.json` e exige as duas variáveis abaixo |
+| `ALLOWED_ORIGINS` | em produção | `https://<servico>.onrender.com` | Origens aceitas nas requisições que alteram dados; em produção só valem as `https://` listadas aqui |
+| `COOKIE_SECURE` | em produção | `auto` (local) / `true` (produção) | Marca o cookie de sessão como Secure; atrás do proxy do Render precisa ser `true` |
+| `FORWARDED_ALLOW_IPS` | em produção | vazio = só `127.0.0.1` | Proxies cujos `X-Forwarded-For`/`-Proto` são aceitos (lido pelo uvicorn). Nunca `*` |
+| `DEMO_ACCOUNTS_PASSWORD`, `DEMO_ADMIN_PASSWORD` | não | — | Criam as contas fictícias de demonstração. Só no painel ou no ambiente local; nunca no repositório |
 
 ### Deploy no Render
 
-A configuração está em [`render.yaml`](render.yaml). Para o serviço já existente (criado pelo painel),
-confira em **Settings**:
+O AP2 tem serviço próprio no Render (`dsai-ap2-healthos`, em [`render.yaml`](render.yaml)), criado
+como Blueprint novo a partir deste repositório. O serviço do AP1 não é reutilizado nem alterado.
 
 - **Build Command:** `pip install -r requirements.txt`
-- **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
-- **Python:** 3.13 (`.python-version`). Se `PYTHON_VERSION` estiver definida no painel (hoje
-  `3.13.4`), ela prevalece: mantenha-a em 3.13.x — o padrão atual do Render (3.14) não tem pacotes
-  para as versões fixadas.
-- **Environment:** `DATABASE_URL` (o PostgreSQL do Render), `SECRET_KEY`, `APP_TIMEZONE=America/Belem`
-  e, para ter dados de demonstração, `SEED_DEMO_DATA=True` (idempotente: não duplica nem apaga nada).
+- **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers`
+- **Python:** 3.13 (`.python-version`). Se `PYTHON_VERSION` estiver definida no painel, ela
+  prevalece: mantenha-a em 3.13.x — o padrão atual do Render (3.14) não tem pacotes para as versões
+  fixadas.
+- **Environment** (valores secretos só no painel): `ENVIRONMENT=production`,
+  `ALLOWED_ORIGINS=https://<endereço do serviço>`, `COOKIE_SECURE=true`, `FORWARDED_ALLOW_IPS`,
+  `DATABASE_URL`, `SECRET_KEY` (gerada pelo Render), `SEED_DEMO_DATA=False` e, se houver
+  demonstração, `DEMO_ACCOUNTS_PASSWORD` e `DEMO_ADMIN_PASSWORD`.
+- **Banco (Supabase):** use a URL do *session pooler* (porta 5432) com `?sslmode=require`. O modo
+  *transaction* (porta 6543) não é compatível com a configuração atual do driver asyncpg.
 
-A produção usa PostgreSQL, então os dados persistem entre deploys. As tabelas novas são criadas na
-inicialização; as existentes não são alteradas.
+Em produção a aplicação recusa iniciar sem `ALLOWED_ORIGINS` (só `https://`) e sem
+`COOKIE_SECURE=true`. As tabelas novas são criadas na inicialização; as existentes não são alteradas.
+
+#### Proxy confiável
+
+O HTTPS termina no proxy do Render. O uvicorn só aceita `X-Forwarded-For` e `X-Forwarded-Proto` de
+conexões vindas dos endereços em `FORWARDED_ALLOW_IPS` e, nesse caso, usa como IP do cliente o
+primeiro endereço não confiável lido da direita para a esquerda — o que o cliente escreve à esquerda
+é ignorado. Esse IP alimenta o limite de tentativas de login por IP.
+
+- Não use `*`: com `*` o uvicorn usa o primeiro endereço do cabeçalho, que o cliente controla.
+- Preencha `FORWARDED_ALLOW_IPS` só depois de conferir, no próprio serviço, de que endereços chegam
+  as conexões do proxy. Enquanto estiver vazia, os cabeçalhos são ignorados: o login continua
+  seguro, mas todos os acessos contam como um único IP no limite por IP (20 falhas em 15 minutos).
 
 ### Dados de demonstração
 
@@ -308,5 +327,3 @@ docs/DEMONSTRACAO.md: roteiro de apresentação de 15 minutos.
 ## 🎓 Projeto acadêmico
 
 Projeto desenvolvido para fins acadêmicos na disciplina de Análise e Desenvolvimento de Sistemas.
-
-para verificar o link use: https://dsai-ap1-healthos.onrender.com/

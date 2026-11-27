@@ -1,20 +1,38 @@
-# Configuração do serviço no Render (Blueprint).
-# Só é aplicada se o serviço for criado/sincronizado como Blueprint no painel do Render;
-# para um serviço já criado pelo painel, use estes mesmos valores em Settings > Build & Deploy
-# e em Environment. A versão do Python vem de .python-version (3.13); se PYTHON_VERSION existir
-# no painel (hoje: 3.13.4), ela tem prioridade — mantenha-a em 3.13.x (3.14 não tem pacotes
-# para as versões fixadas).
+# Configuração do serviço do HealthOS AP2 no Render (Blueprint).
+# Serviço próprio do AP2: não reutiliza nem sincroniza o serviço do AP1 (dsai-ap1-healthos), que
+# continua com a configuração e o endereço dele. Criar este serviço como um Blueprint novo,
+# ligado ao repositório do AP2.
+# A versão do Python vem de .python-version (3.13); se PYTHON_VERSION existir no painel, ela tem
+# prioridade — mantenha-a em 3.13.x (3.14 não tem pacotes para as versões fixadas).
 services:
   - type: web
-    name: dsai-ap1-healthos
+    name: dsai-ap2-healthos
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
     # O Render informa a porta em $PORT; 0.0.0.0 aceita conexões vindas do proxy do Render.
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    # --proxy-headers: X-Forwarded-For/-Proto só são aceitos quando a conexão vem de um proxy
+    # listado em FORWARDED_ALLOW_IPS (lido pelo próprio uvicorn). Sem a variável, só 127.0.0.1 é
+    # confiável e os cabeçalhos enviados pelo cliente são ignorados. Nunca usar "*": com "*" o
+    # uvicorn usa o primeiro endereço do X-Forwarded-For, que o cliente escreve livremente.
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers
     healthCheckPath: /health
     envVars:
-      # Produção usa PostgreSQL: a URL fica só no painel (sync: false = o Blueprint não a altera).
+      # "production" desliga /docs, /redoc e /openapi.json e exige ALLOWED_ORIGINS e COOKIE_SECURE.
+      - key: ENVIRONMENT
+        value: production
+      # Endereço público do serviço, com https:// (ex.: https://<nome-do-servico>.onrender.com).
+      # Em produção é a única origem aceita nas requisições que alteram dados, inclusive o login.
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # O HTTPS termina no proxy do Render: o cookie de sessão precisa ser marcado Secure explicitamente.
+      - key: COOKIE_SECURE
+        value: "true"
+      # Rede ou endereços do proxy do Render, separados por vírgula. Preencher só depois de
+      # conferir no próprio serviço de onde chegam as conexões (ver README, "Proxy confiável").
+      - key: FORWARDED_ALLOW_IPS
+        sync: false
+      # PostgreSQL (Supabase, session pooler, com sslmode=require): a URL fica só no painel.
       # postgres:// e postgresql:// são convertidas para o driver asyncpg.
       - key: DATABASE_URL
         sync: false
@@ -23,6 +41,12 @@ services:
       # True cria os dados fictícios de demonstração na inicialização (idempotente: não duplica).
       - key: SEED_DEMO_DATA
         value: "False"
+      # Senhas das contas fictícias de demonstração: só no painel, nunca no repositório nem
+      # divulgadas. Sem valor, as contas não são criadas.
+      - key: DEMO_ACCOUNTS_PASSWORD
+        sync: false
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
       # Horários do sistema no fuso de Belém (o servidor Linux roda em UTC).
       - key: APP_TIMEZONE
         value: America/Belem

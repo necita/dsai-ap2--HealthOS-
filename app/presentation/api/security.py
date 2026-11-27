@@ -28,10 +28,31 @@ def _deny(code: int, detail: str) -> HTTPException:
     return HTTPException(status_code=code, detail=detail, headers=headers)
 
 
+def configured_origins(value: str) -> set[str]:
+    return {o.strip().rstrip("/") for o in value.split(",") if o.strip() and o.strip() != "*"}
+
+
 def allowed_origins(request: Request) -> set[str]:
+    extra = configured_origins(settings.ALLOWED_ORIGINS)
+    if settings.ENVIRONMENT == "production":
+        # Atrás do proxy do Render o HTTPS termina no proxy: o esquema e o Host vistos aqui não
+        # representam a origem pública. Em produção, só a lista explícita (com https://) vale.
+        return extra
     own = f"{request.url.scheme}://{request.headers.get('host', request.url.netloc)}"
-    extra = {o.strip().rstrip("/") for o in settings.ALLOWED_ORIGINS.split(",") if o.strip() and o.strip() != "*"}
     return {own} | extra
+
+
+def production_config_problems(config) -> list[str]:
+    """Configurações obrigatórias em ENVIRONMENT=production (a aplicação recusa subir sem elas)."""
+    problems = []
+    origins = configured_origins(config.ALLOWED_ORIGINS)
+    if not origins:
+        problems.append("ALLOWED_ORIGINS deve conter o endereço público do serviço (https://...).")
+    elif any(not o.startswith("https://") for o in origins):
+        problems.append("ALLOWED_ORIGINS em produção aceita apenas origens https://.")
+    if config.COOKIE_SECURE != "true":
+        problems.append("COOKIE_SECURE deve ser true em produção.")
+    return problems
 
 
 def check_csrf(request: Request) -> None:

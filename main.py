@@ -42,7 +42,7 @@ from config.settings import settings
 from app.infrastructure.seed.demo_seed import seed_demo_data
 from app.infrastructure.seed.access_catalog import ensure_access_catalog, ensure_demo_accounts
 from app.infrastructure.security.passwords import UNUSABLE_PASSWORD
-from app.presentation.api.security import authorize
+from app.presentation.api.security import authorize, production_config_problems
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -75,6 +75,9 @@ DEMO_DOCTOR_CPF = "11144477735"
 alert_scheduler = AlertScheduler(settings.ALERT_EVALUATION_INTERVAL_MINUTES)
 
 _PRODUCTION = settings.ENVIRONMENT == "production"
+if _PRODUCTION and production_config_problems(settings):
+    # Falha já na importação: sem origem https:// explícita o login seria recusado atrás do proxy.
+    raise RuntimeError("Configuração de produção incompleta: " + " ".join(production_config_problems(settings)))
 
 app = FastAPI(
     title="HealthOS - Sistema Integrado de Gestão Hospitalar",
@@ -267,11 +270,13 @@ async def read_page(page: str = Path(..., pattern=r"^[a-z][a-z0-9-]*$")):
         raise HTTPException(status_code=404, detail="Página não encontrada.")
     return FileResponse(file_path)
 
-# Rota para a documentação (opcional, o FastAPI já cria /docs, mas podemos criar um alias)
-@app.get("/docs-link", include_in_schema=False)
-async def docs_link():
-    from fastapi.responses import RedirectResponse
-    return RedirectResponse(url="/docs")
+# Rota para a documentação (opcional, o FastAPI já cria /docs, mas podemos criar um alias).
+# Em produção /docs não existe (RS-14), então o atalho também não é registrado.
+if not _PRODUCTION:
+    @app.get("/docs-link", include_in_schema=False)
+    async def docs_link():
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(url="/docs")
 
 if __name__ == "__main__":
     import uvicorn
