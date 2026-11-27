@@ -98,3 +98,31 @@ def test_session_identity_comes_from_the_backend(client):
     me = client.get("/api/v1/auth/me")
     assert me.status_code == 200 and {"role", "professional_id", "patient_id", "sector", "is_demo"} <= me.json().keys()
     assert TestClient(main.app).get("/api/v1/auth/me").status_code == 401
+
+
+# --- Cadastro público e recuperação de senha (SPEC 2026-11-27) ----------------------------------
+
+PUBLIC_AUTH_PAGES = {"/cadastro": "register.js", "/recuperar-senha": "forgot-password.js",
+                     "/redefinir-senha": "reset-password.js"}
+
+
+def test_login_page_links_to_signup_and_password_recovery(anonymous):
+    html = anonymous.get("/login").text
+    assert 'href="/cadastro"' in html and ">Criar conta<" in html
+    assert 'href="/recuperar-senha"' in html and ">Esqueci minha senha<" in html
+
+
+@pytest.mark.parametrize("path, script", PUBLIC_AUTH_PAGES.items())
+def test_public_auth_pages_are_served_without_session_and_flag_the_demo(anonymous, path, script):
+    response = anonymous.get(path)
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
+    html = response.text
+    assert f"/static/js/pages/{script}" in html and 'id="demo-notice"' in html
+    assert "width=device-width" in html  # responsiva
+    assert "value=" not in html.replace('value="PACIENTE"', "").replace('value="MEDICO"', "")
+
+
+@pytest.mark.parametrize("script", PUBLIC_AUTH_PAGES.values())
+def test_public_auth_pages_do_not_load_the_session_guard(script):
+    reached = _module_graph(STATIC_JS / "pages" / script)
+    assert (STATIC_JS / "components" / "profile.js").resolve() not in reached

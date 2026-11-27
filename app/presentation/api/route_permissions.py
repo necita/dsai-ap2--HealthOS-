@@ -16,7 +16,7 @@ from typing import Optional
 
 from app.application.services.report_catalog import REPORTS_BY_KEY
 
-PUBLIC = "@public"            # sem sessão (só o login)
+PUBLIC = "@public"            # sem sessão (login, cadastro público e recuperação de senha)
 AUTHENTICATED = "@authenticated"  # qualquer sessão válida
 
 
@@ -47,6 +47,14 @@ ROUTE_RULES: dict[tuple[str, str], RouteRule] = {
     ("POST", f"{V}/auth/logout"): _r(AUTHENTICATED),
     ("GET", f"{V}/auth/me"): _r(AUTHENTICATED),
     ("POST", f"{V}/auth/password"): _r(AUTHENTICATED),
+    # Cadastro público e recuperação de senha (SPEC 2026-11-27): públicas, com o cabeçalho CSRF.
+    ("GET", f"{V}/auth/features"): _r(PUBLIC),
+    ("POST", f"{V}/auth/register"): _r(PUBLIC),
+    ("POST", f"{V}/auth/password-reset/request"): _r(PUBLIC),
+    ("POST", f"{V}/auth/password-reset/confirm"): _r(PUBLIC),
+    ("GET", f"{V}/admin/account-requests/"): _r("user:read"),
+    ("POST", f"{V}/admin/account-requests/{{request_id}}/approve"): _r("role:assign"),
+    ("POST", f"{V}/admin/account-requests/{{request_id}}/reject"): _r("role:assign"),
     # Usuários (administrador do sistema)
     ("GET", f"{V}/admin/users/"): _r("user:read"),
     ("POST", f"{V}/admin/users/"): _r("user:write"),

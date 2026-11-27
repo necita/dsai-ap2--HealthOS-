@@ -76,6 +76,9 @@ Acesse `http://127.0.0.1:8000/` (portal), `/app/painel`, `/app/prontuario`, `/ap
 | `COOKIE_SECURE` | em produção | `auto` (local) / `true` (produção) | Marca o cookie de sessão como Secure; atrás do proxy do Render precisa ser `true` |
 | `FORWARDED_ALLOW_IPS` | não definir em produção | — | Lida pelo uvicorn. Em produção o `X-Forwarded-For` não é aceito (`--no-proxy-headers`) e, com a variável definida, a aplicação não inicia. O Render injeta `*` em serviços Python; o start a remove com `env -u` |
 | `DEMO_ACCOUNTS_PASSWORD`, `DEMO_ADMIN_PASSWORD` | não | — | Criam as contas fictícias de demonstração. Só no painel ou no ambiente local; nunca no repositório |
+| `PUBLIC_SIGNUP_ENABLED` | não | `False` | Cadastro público (Paciente ou Médico, pendente de aprovação). Em produção só com `DEMO_READ_ONLY=true` |
+| `MAIL_PROVIDER` | não | `disabled` | E-mail da recuperação de senha: `disabled`, `memory` (testes/local; recusado em produção) ou `mailtrap_sandbox` |
+| `MAILTRAP_API_TOKEN`, `MAILTRAP_INBOX_ID` | com `mailtrap_sandbox` | — | Credenciais do Email Sandbox do Mailtrap. Só no painel ou no ambiente local; nunca no repositório |
 
 ### Deploy no Render
 
@@ -105,7 +108,9 @@ como Blueprint novo a partir deste repositório. O serviço do AP1 não é reuti
 Em produção a aplicação recusa iniciar sem `ALLOWED_ORIGINS` (só `https://`), sem
 `COOKIE_SECURE=true`, com `FORWARDED_ALLOW_IPS` definida e com `SECRET_KEY` ausente, vazia, com
 menos de 32 caracteres ou igual a um valor publicado no repositório (`.env.example`, exemplos,
-testes). As tabelas novas são criadas na inicialização; as existentes não são alteradas.
+testes), com `PUBLIC_SIGNUP_ENABLED=true` sem `DEMO_READ_ONLY=true`, com `MAIL_PROVIDER=memory` e com
+`MAIL_PROVIDER=mailtrap_sandbox` sem as credenciais. As tabelas novas são criadas na inicialização; as
+existentes não são alteradas.
 
 #### Proxy e limite de tentativas
 
@@ -137,6 +142,43 @@ Risco residual:
   identificar visitantes.
 - Para reativar o limite por IP será preciso um IP de cliente comprovado (por exemplo, um proxy
   próprio à frente do Render que substitua o cabeçalho e cuja origem a aplicação possa verificar).
+
+### Cadastro e recuperação de senha
+
+Especificação: [`SPEC/2026-11-27-cadastro-e-recuperacao-de-senha.md`](SPEC/2026-11-27-cadastro-e-recuperacao-de-senha.md).
+A tela de login tem **Criar conta** (`/cadastro`) e **Esqueci minha senha** (`/recuperar-senha`).
+
+- **Cadastro** (`PUBLIC_SIGNUP_ENABLED`, desligado por padrão): Paciente ou Médico, só com dados
+  fictícios (e-mail de `example.com`, `example.org`, `example.net`, `.example` ou `.test`, e a
+  confirmação "os dados são fictícios"). A conta nasce **inativa, sem perfil e sem vínculo**; o login
+  responde "Cadastro aguardando aprovação". E-mail ou CPF já cadastrado recebe a mesma resposta.
+- **Aprovação** (`/api/v1/admin/account-requests`, só o administrador do sistema): Paciente com
+  `patient_id` de uma ficha existente; Médico com `professional_id` de um profissional ativo do tipo
+  médico, com especialidade, departamento e registro `CRM-<UF> <número>`. Nunca concede outro perfil.
+  No Render público só há contas de demonstração (somente leitura): lá as solicitações ficam pendentes;
+  a aprovação é demonstrada localmente e nos testes.
+- **Recuperação**: resposta sempre igual; só contas ativas, com perfil, que não são de demonstração
+  nem pendentes recebem o link. Token de 256 bits, guardado só como SHA-256, válido por 30 minutos e
+  uma única vez; pedir de novo invalida o anterior; redefinir encerra todas as sessões. Limites por
+  e-mail e globais por hora (o limite por IP está desligado em produção).
+- **E-mail**: o Render free bloqueia SMTP, então o envio usa a API HTTPS do Email Sandbox do Mailtrap
+  (porta 443). As mensagens ficam na caixa de testes e nunca chegam a destinatários reais; além disso
+  o sistema só envia para os domínios de teste acima.
+
+**Configurar o Mailtrap (ambiente de demonstração):**
+1. Crie uma conta em mailtrap.io e abra **Sandboxes** (Email Testing). Use a caixa padrão ou crie uma.
+2. O número no endereço da caixa (`.../inboxes/<id>/messages`) é o `MAILTRAP_INBOX_ID`.
+3. Em **Settings → API Tokens**, crie um token com acesso a essa caixa: é o `MAILTRAP_API_TOKEN`.
+4. No Render, em **Environment**, preencha `MAILTRAP_API_TOKEN` e `MAILTRAP_INBOX_ID` e mude
+   `MAIL_PROVIDER` para `mailtrap_sandbox` (o `render.yaml` publica `disabled`). Sem as duas
+   credenciais a aplicação não inicia em produção.
+
+**Testar o envio:** com a configuração acima, peça a recuperação de uma conta operacional cujo e-mail
+seja de teste; a mensagem aparece em **Sandboxes → caixa → mensagens** do Mailtrap, com o link
+`https://<serviço>/redefinir-senha#token=...`. Localmente, `MAIL_PROVIDER=memory` guarda as mensagens
+na memória do processo (testes automatizados). O teste real é opcional:
+`HOS_MAILTRAP_LIVE=1 MAILTRAP_API_TOKEN=... MAILTRAP_INBOX_ID=... MAILTRAP_ACCOUNT_ID=... pytest tests/integration/test_mailtrap_live.py`
+(o `MAILTRAP_ACCOUNT_ID` é o número da conta, em **Settings → Account**, usado para listar a caixa).
 
 ### Dados de demonstração
 

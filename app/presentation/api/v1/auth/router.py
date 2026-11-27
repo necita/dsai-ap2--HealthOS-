@@ -1,15 +1,24 @@
-"""Login, logout, identidade e troca de senha (ADR-031). Substitui o login JWT legado."""
-from typing import Optional
+"""Login, logout, identidade e troca de senha (ADR-031). Substitui o login JWT legado.
+Cadastro público e recuperação de senha (SPEC 2026-11-27): rotas públicas, com o cabeçalho CSRF."""
+from typing import Literal, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.services.access_context import AccessContext
+from app.infrastructure.mail import mail_enabled
 from app.infrastructure.persistence.database import get_db
 from app.infrastructure.security.auth_service import AuthError, AuthService
-from app.presentation.api.security import access_context, clear_session_cookie, set_session_cookie
+from app.infrastructure.security.password_reset_service import (
+    RESET_REQUESTED, PasswordResetService, send_reset_mail,
+)
+from app.infrastructure.security.registration_service import SIGNUP_RECEIVED, RegistrationService
+from app.presentation.api.security import (
+    access_context, clear_session_cookie, configured_origins, set_session_cookie,
+)
+from config.settings import settings
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
@@ -82,3 +91,89 @@ async def change_password(request: PasswordChangeDTO, http_request: Request, res
     except AuthError as error:
         raise _http(error) from None
     clear_session_cookie(response, http_request)
+
+
+# --- Cadastro público e recuperação de senha (SPEC 2026-11-27) ------------------------------------
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # campos extras (role, permissions, is_demo...) dão 422
+
+
+class RegisterDTO(_Strict):
+    full_name: str = Field(..., min_length=1, max_length=255)
+    email: str = Field(..., min_length=3, max_length=255)
+    cpf: str = Field(..., min_length=1, max_length=20)
+    phone: str = Field(..., min_length=1, max_length=20)
+    account_type: Literal["PACIENTE", "MEDICO"]
+    password: str = Field(..., min_length=1, max_length=256)
+    password_confirmation: str = Field(..., min_length=1, max_length=256)
+    fictitious_data: bool = False
+    website: str = Field("", max_length=200)  # campo-armadilha: fica vazio para pessoas
+
+
+class PasswordResetRequestDTO(_Strict):
+    email: str = Field(..., min_length=3, max_length=255)
+
+
+class PasswordResetConfirmDTO(_Strict):
+    token: str = Field(..., min_length=1, max_length=200)
+    new_password: str = Field(..., min_length=1, max_length=256)
+
+
+class MessageDTO(BaseModel):
+    detail: str
+
+
+class AuthFeaturesDTO(BaseModel):
+    signup_enabled: bool
+    password_reset_enabled: bool
+
+
+def _public_base_url(request: Request) -> str:
+    """Endereço do link de recuperação. Em produção, só a origem https configurada (nunca o Host
+    enviado pelo cliente); localmente, o endereço da própria requisição."""
+    if settings.ENVIRONMENT == "production":
+        return sorted(configured_origins(settings.ALLOWED_ORIGINS))[0]
+    return str(request.base_url)
+
+
+@router.get("/features", response_model=AuthFeaturesDTO, summary="Cadastro e recuperação ligados?")
+async def features():
+    return AuthFeaturesDTO(signup_enabled=settings.PUBLIC_SIGNUP_ENABLED, password_reset_enabled=mail_enabled())
+
+
+@router.post("/register", response_model=MessageDTO, status_code=status.HTTP_202_ACCEPTED,
+             summary="Solicitar cadastro (Paciente ou Médico; aguarda aprovação)")
+async def register(request: RegisterDTO, session: AsyncSession = Depends(get_db)):
+    try:
+        await RegistrationService(session).request_account(
+            full_name=request.full_name, email=request.email, cpf=request.cpf, phone=request.phone,
+            account_type=request.account_type, password=request.password,
+            password_confirmation=request.password_confirmation, fictitious_data=request.fictitious_data,
+            website=request.website)
+    except AuthError as error:
+        raise _http(error) from None
+    return MessageDTO(detail=SIGNUP_RECEIVED)
+
+
+@router.post("/password-reset/request", response_model=MessageDTO, status_code=status.HTTP_202_ACCEPTED,
+             summary="Pedir o link de redefinição de senha (resposta sempre igual)")
+async def password_reset_request(request: PasswordResetRequestDTO, http_request: Request,
+                                 background: BackgroundTasks, session: AsyncSession = Depends(get_db)):
+    try:
+        mail = await PasswordResetService(session).request_reset(request.email, _public_base_url(http_request))
+    except AuthError as error:
+        raise _http(error) from None
+    await session.commit()  # o token existe antes de a tarefa tentar o envio
+    if mail is not None:
+        background.add_task(send_reset_mail, mail)
+    return MessageDTO(detail=RESET_REQUESTED)
+
+
+@router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT,
+             summary="Definir a nova senha com o link recebido (encerra todas as sessões)")
+async def password_reset_confirm(request: PasswordResetConfirmDTO, session: AsyncSession = Depends(get_db)):
+    try:
+        await PasswordResetService(session).confirm(request.token, request.new_password)
+    except AuthError as error:
+        raise _http(error) from None

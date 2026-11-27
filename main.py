@@ -9,6 +9,7 @@ from sqlalchemy import select
 # Importação dos Routers
 from app.presentation.api.v1.auth.router import router as auth_router
 from app.presentation.api.v1.admin.user_router import router as user_router
+from app.presentation.api.v1.admin.account_request_router import router as account_request_router
 from app.presentation.api.v1.admin.alert_router import router as alert_router
 from app.presentation.api.v1.admin.patient_router import router as patient_router
 from app.presentation.api.v1.pharmacy.pharmacy_router import router as pharmacy_router
@@ -226,6 +227,7 @@ _PROTECTED = [Depends(authorize)]
 # Registro de Rotas (Prefixos Únicos)
 app.include_router(auth_router, prefix="/api/v1", tags=["Autenticação"], dependencies=_PROTECTED)
 app.include_router(user_router, prefix="/api/v1/admin", tags=["Administração de Usuários"], dependencies=_PROTECTED)
+app.include_router(account_request_router, prefix="/api/v1/admin", dependencies=_PROTECTED)
 app.include_router(patient_router, prefix="/api/v1/admin/patients", tags=["Gestão de Pacientes"],
                    dependencies=_PROTECTED)
 app.include_router(alert_router, prefix="/api/v1/admin", tags=["Alertas Críticos"], dependencies=_PROTECTED)
@@ -263,6 +265,26 @@ async def read_index():
 @app.get("/login", response_class=FileResponse, include_in_schema=False)
 async def read_login():
     return FileResponse(os.path.join(BASE_DIR, "static", "login.html"))
+
+# Cadastro público e recuperação de senha (SPEC 2026-11-27). Páginas públicas: só formulários; as
+# regras (ligado ou não, validações, limites) ficam nas rotas da API.
+PUBLIC_AUTH_PAGES = {"cadastro": "cadastro.html", "recuperar-senha": "recuperar-senha.html",
+                     "redefinir-senha": "redefinir-senha.html"}
+
+
+@app.get("/cadastro", response_class=FileResponse, include_in_schema=False)
+async def read_signup():
+    return FileResponse(os.path.join(BASE_DIR, "static", PUBLIC_AUTH_PAGES["cadastro"]))
+
+
+@app.get("/recuperar-senha", response_class=FileResponse, include_in_schema=False)
+async def read_forgot_password():
+    return FileResponse(os.path.join(BASE_DIR, "static", PUBLIC_AUTH_PAGES["recuperar-senha"]))
+
+
+@app.get("/redefinir-senha", response_class=FileResponse, include_in_schema=False)
+async def read_reset_password():
+    return FileResponse(os.path.join(BASE_DIR, "static", PUBLIC_AUTH_PAGES["redefinir-senha"]))
 
 # Navegadores pedem /favicon.ico por conta própria (inclusive no /docs); as páginas usam o SVG.
 @app.get("/favicon.ico", include_in_schema=False)

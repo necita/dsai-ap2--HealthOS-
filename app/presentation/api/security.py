@@ -91,6 +91,18 @@ def production_config_problems(config, forwarded_allow_ips: Optional[str]) -> li
         problems.append("ALLOWED_ORIGINS em produção aceita apenas origens https://.")
     if config.COOKIE_SECURE != "true":
         problems.append("COOKIE_SECURE deve ser true em produção.")
+    # Cadastro público e e-mail (SPEC 2026-11-27): o cadastro só existe no ambiente de demonstração
+    # (DEMO_READ_ONLY ligado), e o e-mail em produção só pode ser o sandbox do Mailtrap ou nenhum.
+    if getattr(config, "PUBLIC_SIGNUP_ENABLED", False) and not getattr(config, "DEMO_READ_ONLY", True):
+        problems.append("PUBLIC_SIGNUP_ENABLED só pode ser ligado no ambiente de demonstração (DEMO_READ_ONLY=true).")
+    provider = getattr(config, "MAIL_PROVIDER", "disabled")
+    if provider == "memory":
+        problems.append("MAIL_PROVIDER=memory é só para testes; em produção use disabled ou mailtrap_sandbox.")
+    if provider == "mailtrap_sandbox":
+        token = (getattr(config, "MAILTRAP_API_TOKEN", None) or "").strip()
+        inbox = (getattr(config, "MAILTRAP_INBOX_ID", None) or "").strip()
+        if not token or not inbox.isdigit():
+            problems.append("MAIL_PROVIDER=mailtrap_sandbox exige MAILTRAP_API_TOKEN e MAILTRAP_INBOX_ID (numérico).")
     return problems
 
 

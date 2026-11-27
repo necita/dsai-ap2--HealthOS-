@@ -54,6 +54,18 @@ services:
       # (403), exceto o logout. Contas operacionais não são afetadas.
       - key: DEMO_READ_ONLY
         value: "true"
+      # Cadastro público (Paciente ou Médico, pendente de aprovação). Desligado: ligar só no ambiente
+      # de demonstração autorizado (exige DEMO_READ_ONLY=true; ver README, "Cadastro e recuperação").
+      - key: PUBLIC_SIGNUP_ENABLED
+        value: "false"
+      # E-mail da recuperação de senha: "disabled" ou "mailtrap_sandbox" (caixa de testes do Mailtrap,
+      # pela API HTTPS; o Render free bloqueia SMTP). Token e id da caixa só no painel.
+      - key: MAIL_PROVIDER
+        value: disabled
+      - key: MAILTRAP_API_TOKEN
+        sync: false
+      - key: MAILTRAP_INBOX_ID
+        sync: false
       # Horários do sistema no fuso de Belém (o servidor Linux roda em UTC).
       - key: APP_TIMEZONE
         value: America/Belem

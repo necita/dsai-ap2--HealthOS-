@@ -46,6 +46,18 @@ class Settings(BaseSettings):
     # restritas às contas de demonstração clínicas. Ligar exige a Fase 2 implementada.
     PATIENT_SCOPE_ENFORCED: bool = False
 
+    # --- Cadastro público e recuperação de senha (SPEC 2026-11-27) -------------------------
+    # Cadastro público de Paciente ou Médico: a conta nasce pendente, sem perfil. Padrão seguro:
+    # desligado. Em produção só pode ser ligado com DEMO_READ_ONLY=true (ambiente de demonstração).
+    PUBLIC_SIGNUP_ENABLED: bool = False
+    # E-mail: "disabled" (não envia), "memory" (testes e uso local; recusado em produção) ou
+    # "mailtrap_sandbox" (API HTTPS do Email Sandbox do Mailtrap; as mensagens ficam numa caixa de
+    # testes e nunca chegam a destinatários reais). Credenciais só no ambiente, nunca no repositório.
+    MAIL_PROVIDER: Literal["disabled", "memory", "mailtrap_sandbox"] = "disabled"
+    MAILTRAP_API_TOKEN: Optional[str] = None
+    MAILTRAP_INBOX_ID: Optional[str] = None
+    PASSWORD_RESET_MINUTES: int = 30
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 settings = Settings()

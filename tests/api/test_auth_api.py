@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 import main
+from app.presentation.api.route_permissions import PUBLIC, ROUTE_RULES
 
 API = "/api/v1"
 LOGIN = f"{API}/auth/login"
@@ -14,11 +15,17 @@ WRONG = "Senha-Errada-2026"
 ZERO = "00000000-0000-0000-0000-000000000000"
 
 
+# Públicas (lista fechada conferida em tests/unit/test_route_permissions.py): login, cadastro e
+# recuperação de senha. Todas as demais exigem sessão.
+_PUBLIC = {key for key, rule in ROUTE_RULES.items() if rule.permission == PUBLIC}
+
+
 def _routes():
     for route in main.app.routes:
-        if isinstance(route, APIRoute) and route.path.startswith("/api/v1/") and route.path != LOGIN:
+        if isinstance(route, APIRoute) and route.path.startswith("/api/v1/"):
             for method in sorted(route.methods - {"HEAD"}):
-                yield method, route.path
+                if (method, route.path) not in _PUBLIC:
+                    yield method, route.path
 
 
 @pytest.mark.parametrize("method, path", list(_routes()))

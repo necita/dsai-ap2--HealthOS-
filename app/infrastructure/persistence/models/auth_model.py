@@ -62,3 +62,46 @@ class AuditEventActorModel(Base):
                                                       primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     role: Mapped[Optional[str]] = mapped_column(String(40))
+
+
+class AccountRequestModel(Base):
+    """Solicitação de cadastro público (SPEC cadastro e recuperação de senha). A conta nasce inativa,
+    sem perfil e sem vínculo; só a aprovação do administrador atribui o perfil pedido."""
+    __tablename__ = "account_requests"
+    __table_args__ = (Index("ix_account_requests_status", "status", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True,
+                                               nullable=False)
+    requested_role: Mapped[str] = mapped_column(String(20), nullable=False)   # PACIENTE ou MEDICO
+    status: Mapped[str] = mapped_column(String(12), nullable=False)           # PENDENTE, APROVADA, RECUSADA
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    decided_by: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id"))
+    decision_note: Mapped[Optional[str]] = mapped_column(String(200))
+
+
+class PasswordResetTokenModel(Base):
+    """Token de recuperação de senha: só o SHA-256 é gravado; vale uma vez, até `expires_at`."""
+    __tablename__ = "password_reset_tokens"
+    __table_args__ = (Index("ix_password_reset_tokens_user", "user_id", "used_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    used_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    invalidated_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+
+
+class AuthRequestEventModel(Base):
+    """Contadores dos limites de cadastro e recuperação: tipo, HMAC do e-mail (ou vazio no contador
+    global) e data. Nunca guarda e-mail, IP ou token."""
+    __tablename__ = "auth_request_events"
+    __table_args__ = (Index("ix_auth_request_events_kind", "kind", "key_hash", "occurred_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    occurred_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

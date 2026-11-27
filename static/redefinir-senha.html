@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <title>HealthOS | Redefinir senha</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col">
+    <div id="demo-notice" role="note" class="bg-amber-50 border-b border-amber-200 text-amber-900 text-sm text-center px-4 py-2">
+        Ambiente de demonstração acadêmica: use somente dados fictícios.
+    </div>
+    <main class="flex-1 flex items-center justify-center px-4 py-10">
+        <div class="w-full max-w-sm">
+            <div class="flex items-center justify-center gap-2 mb-6">
+                <div class="bg-blue-600 p-2 rounded-lg"><i class="fas fa-hospital-user text-white text-xl" aria-hidden="true"></i></div>
+                <span class="text-2xl font-bold text-slate-800 tracking-tight">Health<span class="text-blue-600">OS</span></span>
+            </div>
+            <div id="reset-done" hidden role="status"
+                class="bg-white border border-emerald-200 rounded-2xl p-6 text-sm text-emerald-800">
+                Senha redefinida. As sessões abertas foram encerradas.
+                <a href="/login" class="text-blue-700 underline">Entrar com a nova senha</a></div>
+            <form id="reset-form" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4" novalidate>
+                <h1 class="text-xl font-bold text-slate-900">Redefinir senha</h1>
+                <div>
+                    <label for="reset-password" class="block text-sm font-medium text-slate-700">Nova senha</label>
+                    <input id="reset-password" name="new_password" type="password" autocomplete="new-password" required maxlength="128"
+                        aria-describedby="hint-reset" class="w-full p-2 border rounded-lg mt-1">
+                    <p id="hint-reset" class="text-xs text-slate-600 mt-1">Pelo menos 10 caracteres, sem senhas comuns.</p>
+                </div>
+                <div>
+                    <label for="reset-password-confirmation" class="block text-sm font-medium text-slate-700">Confirmar nova senha</label>
+                    <input id="reset-password-confirmation" name="password_confirmation" type="password" autocomplete="new-password"
+                        required maxlength="128" class="w-full p-2 border rounded-lg mt-1">
+                </div>
+                <p id="reset-error" role="alert" class="text-sm text-red-700 min-h-[1.25rem]"></p>
+                <button id="reset-submit" type="submit"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg disabled:opacity-60">
+                    Salvar nova senha</button>
+                <p class="text-sm text-center"><a href="/recuperar-senha" class="text-blue-700 underline">Pedir um novo link</a></p>
+            </form>
+        </div>
+    </main>
+    <script type="module" src="/static/js/pages/reset-password.js"></script>
+</body>
+</html>

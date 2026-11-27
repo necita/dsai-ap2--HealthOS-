@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>HealthOS | Criar conta</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col">
+    <div id="demo-notice" role="note" class="bg-amber-50 border-b border-amber-200 text-amber-900 text-sm text-center px-4 py-2">
+        Ambiente de demonstração acadêmica: use somente dados <strong>fictícios</strong>. Não informe dados
+        reais de pacientes ou profissionais. Nenhuma mensagem é enviada a endereços reais.
+    </div>
+    <main class="flex-1 flex items-start sm:items-center justify-center px-4 py-8">
+        <div class="w-full max-w-md">
+            <div class="flex items-center justify-center gap-2 mb-6">
+                <div class="bg-blue-600 p-2 rounded-lg"><i class="fas fa-hospital-user text-white text-xl" aria-hidden="true"></i></div>
+                <span class="text-2xl font-bold text-slate-800 tracking-tight">Health<span class="text-blue-600">OS</span></span>
+            </div>
+            <p id="signup-unavailable" hidden role="status"
+                class="bg-white border border-slate-200 rounded-2xl p-6 text-sm text-slate-700">
+                O cadastro público está indisponível neste ambiente.
+                <a href="/login" class="text-blue-700 underline">Voltar ao login</a></p>
+            <p id="signup-success" hidden role="status"
+                class="bg-white border border-emerald-200 rounded-2xl p-6 text-sm text-emerald-800"></p>
+            <form id="signup-form" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4" novalidate>
+                <h1 class="text-xl font-bold text-slate-900">Criar conta</h1>
+                <p class="text-xs text-slate-600">A conta fica pendente até a aprovação de um administrador.</p>
+                <div>
+                    <label for="signup-name" class="block text-sm font-medium text-slate-700">Nome completo fictício</label>
+                    <input id="signup-name" name="full_name" autocomplete="off" required maxlength="255"
+                        aria-describedby="error-full_name" class="w-full p-2 border rounded-lg mt-1">
+                    <p id="error-full_name" class="text-xs text-red-700 mt-1" data-error="full_name"></p>
+                </div>
+                <div>
+                    <label for="signup-email" class="block text-sm font-medium text-slate-700">E-mail fictício</label>
+                    <input id="signup-email" name="email" type="email" autocomplete="off" required maxlength="255"
+                        placeholder="nome@exemplo.test" aria-describedby="hint-email error-email" class="w-full p-2 border rounded-lg mt-1">
+                    <p id="hint-email" class="text-xs text-slate-600 mt-1">Só domínios de teste: example.com, example.org, example.net, .example ou .test.</p>
+                    <p id="error-email" class="text-xs text-red-700 mt-1" data-error="email"></p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="signup-cpf" class="block text-sm font-medium text-slate-700">CPF fictício</label>
+                        <input id="signup-cpf" name="cpf" inputmode="numeric" autocomplete="off" required maxlength="14"
+                            placeholder="000.000.000-00" aria-describedby="error-cpf" class="w-full p-2 border rounded-lg mt-1">
+                        <p id="error-cpf" class="text-xs text-red-700 mt-1" data-error="cpf"></p>
+                    </div>
+                    <div>
+                        <label for="signup-phone" class="block text-sm font-medium text-slate-700">Telefone fictício</label>
+                        <input id="signup-phone" name="phone" type="tel" inputmode="tel" autocomplete="off" required maxlength="20"
+                            placeholder="(91) 90000-0000" aria-describedby="error-phone" class="w-full p-2 border rounded-lg mt-1">
+                        <p id="error-phone" class="text-xs text-red-700 mt-1" data-error="phone"></p>
+                    </div>
+                </div>
+                <fieldset>
+                    <legend class="block text-sm font-medium text-slate-700">Tipo de usuário</legend>
+                    <div class="flex flex-wrap gap-4 mt-1">
+                        <label class="flex items-center gap-2 text-sm"><input type="radio" name="account_type" value="PACIENTE" checked> Paciente</label>
+                        <label class="flex items-center gap-2 text-sm"><input type="radio" name="account_type" value="MEDICO"> Médico</label>
+                    </div>
+                    <p class="text-xs text-slate-600 mt-1">Médicos dependem da validação do vínculo profissional (CRM e UF) pelo administrador.</p>
+                    <p class="text-xs text-red-700 mt-1" data-error="account_type"></p>
+                </fieldset>
+                <div>
+                    <label for="signup-password" class="block text-sm font-medium text-slate-700">Senha</label>
+                    <input id="signup-password" name="password" type="password" autocomplete="new-password" required maxlength="128"
+                        aria-describedby="hint-password error-password" class="w-full p-2 border rounded-lg mt-1">
+                    <p id="hint-password" class="text-xs text-slate-600 mt-1">Pelo menos 10 caracteres, sem senhas comuns.</p>
+                    <p id="error-password" class="text-xs text-red-700 mt-1" data-error="password"></p>
+                </div>
+                <div>
+                    <label for="signup-password-confirmation" class="block text-sm font-medium text-slate-700">Confirmar senha</label>
+                    <input id="signup-password-confirmation" name="password_confirmation" type="password" autocomplete="new-password"
+                        required maxlength="128" aria-describedby="error-password_confirmation" class="w-full p-2 border rounded-lg mt-1">
+                    <p id="error-password_confirmation" class="text-xs text-red-700 mt-1" data-error="password_confirmation"></p>
+                </div>
+                <div class="hidden" aria-hidden="true">
+                    <label for="signup-website">Site (deixe em branco)</label>
+                    <input id="signup-website" name="website" tabindex="-1" autocomplete="off">
+                </div>
+                <div>
+                    <label class="flex items-start gap-2 text-sm text-slate-700">
+                        <input id="signup-fictitious" name="fictitious_data" type="checkbox" class="mt-1" aria-describedby="error-fictitious_data">
+                        Declaro que todos os dados informados são fictícios.</label>
+                    <p id="error-fictitious_data" class="text-xs text-red-700 mt-1" data-error="fictitious_data"></p>
+                </div>
+                <p id="signup-error" role="alert" class="text-sm text-red-700 min-h-[1.25rem]"></p>
+                <button id="signup-submit" type="submit"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg disabled:opacity-60">
+                    Solicitar cadastro</button>
+                <p class="text-sm text-center"><a href="/login" class="text-blue-700 underline">Já tenho conta: entrar</a></p>
+            </form>
+        </div>
+    </main>
+    <script type="module" src="/static/js/pages/register.js"></script>
+</body>
+</html>

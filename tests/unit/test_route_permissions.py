@@ -24,7 +24,14 @@ def test_rules_use_known_permissions_and_only_login_is_public():
     for key, rule in ROUTE_RULES.items():
         assert rule.permission in PERMISSIONS or rule.permission in (PUBLIC, AUTHENTICATED), key
         assert not rule.clinical or rule.patient_data, key
-    assert [k for k, r in ROUTE_RULES.items() if r.permission == PUBLIC] == [("POST", "/api/v1/auth/login")]
+    # Lista fechada: o login e, desde a SPEC 2026-11-27, o cadastro público e a recuperação de senha.
+    assert [k for k, r in ROUTE_RULES.items() if r.permission == PUBLIC] == [
+        ("POST", "/api/v1/auth/login"),
+        ("GET", "/api/v1/auth/features"),
+        ("POST", "/api/v1/auth/register"),
+        ("POST", "/api/v1/auth/password-reset/request"),
+        ("POST", "/api/v1/auth/password-reset/confirm"),
+    ]
 
 
 def test_author_fields_are_checked_on_every_clinical_write_with_an_author():

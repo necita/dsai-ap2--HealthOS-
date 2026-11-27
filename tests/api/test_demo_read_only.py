@@ -13,7 +13,7 @@ import pytest
 import main
 from app.application.services.permission_catalog import ROLES
 from app.presentation.api import route_permissions
-from app.presentation.api.route_permissions import AUTHENTICATED, ROUTE_RULES, RouteRule
+from app.presentation.api.route_permissions import AUTHENTICATED, PUBLIC, ROUTE_RULES, RouteRule
 from app.presentation.api.security import (DEMO_READ_ONLY_DETAIL, DEMO_WRITES_ALLOWED, UNSAFE_METHODS,
                                            authorize)
 from config.settings import settings
@@ -48,7 +48,10 @@ def _app_writes() -> list[tuple[str, str]]:
     return sorted(found)
 
 
-BLOCKED = sorted(_catalog_writes() - {LOGIN} - set(DEMO_WRITES_ALLOWED))
+# Escritas públicas (sem sessão; o modo somente leitura, que vale para contas autenticadas, não se
+# aplica): o login e, desde a SPEC 2026-11-27, o cadastro público e a recuperação de senha.
+PUBLIC_WRITES = {(m, p) for (m, p), rule in ROUTE_RULES.items() if m in UNSAFE_METHODS and rule.permission == PUBLIC}
+BLOCKED = sorted(_catalog_writes() - PUBLIC_WRITES - set(DEMO_WRITES_ALLOWED))
 
 
 def _call(test_client, method: str, path: str):
@@ -108,11 +111,13 @@ def as_role(client_as, links):
     return lambda role, demo: client_as(role, is_demo=demo, **links(role, demo))
 
 
-def test_catalog_has_the_84_write_routes_and_the_app_matches_it():
+def test_catalog_has_the_89_write_routes_and_the_app_matches_it():
     """Toda rota de escrita da aplicação está no catálogo (rota nova sem regra já é negada)."""
-    assert len(_catalog_writes()) == 84
+    assert len(_catalog_writes()) == 89
     assert set(_app_writes()) == _catalog_writes()
     assert set(DEMO_WRITES_ALLOWED) == {LOGOUT}
+    assert PUBLIC_WRITES == {LOGIN, ("POST", f"{API}/auth/register"), ("POST", f"{API}/auth/password-reset/request"),
+                             ("POST", f"{API}/auth/password-reset/confirm")}
 
 
 def test_every_write_route_goes_through_the_central_authorization():
@@ -133,7 +138,7 @@ def test_demo_accounts_are_blocked_on_every_write_route(read_only, as_role, clie
         response = _call(demo, method, path)
         if response.status_code != 403 or _detail(response) != DEMO_READ_ONLY_DETAIL:
             wrong[f"{method} {path}"] = (response.status_code, _detail(response))
-    assert len(BLOCKED) == 82 and wrong == {}  # 84 menos login (público) e logout (liberado)
+    assert len(BLOCKED) == 84 and wrong == {}  # 89 menos 4 públicas e o logout (liberado)
 
 
 @pytest.mark.parametrize("role", REAL_ROLES + ["TESTE_INTEGRAL"])

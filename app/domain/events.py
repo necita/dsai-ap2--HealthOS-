@@ -51,6 +51,13 @@ class EventType(Enum):
     USER_DEACTIVATED = "USUARIO_DESATIVADO"
     USER_REACTIVATED = "USUARIO_REATIVADO"
     ROLE_ASSIGNED = "PERFIL_ATRIBUIDO"
+    # Cadastro público e recuperação de senha. Só o tipo pedido e o resultado; nunca e-mail, CPF,
+    # telefone, senha ou token.
+    ACCOUNT_REQUESTED = "CADASTRO_SOLICITADO"
+    ACCOUNT_APPROVED = "CADASTRO_APROVADO"
+    ACCOUNT_REJECTED = "CADASTRO_RECUSADO"
+    PASSWORD_RESET_REQUESTED = "RECUPERACAO_SOLICITADA"
+    PASSWORD_RESET_COMPLETED = "SENHA_REDEFINIDA"
 
 
 @dataclass(frozen=True)

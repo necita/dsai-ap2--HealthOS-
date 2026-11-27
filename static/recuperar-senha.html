@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>HealthOS | Recuperar senha</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col">
+    <div id="demo-notice" role="note" class="bg-amber-50 border-b border-amber-200 text-amber-900 text-sm text-center px-4 py-2">
+        Ambiente de demonstração acadêmica: as mensagens ficam numa caixa de testes e nunca chegam a endereços reais.
+    </div>
+    <main class="flex-1 flex items-center justify-center px-4 py-10">
+        <div class="w-full max-w-sm">
+            <div class="flex items-center justify-center gap-2 mb-6">
+                <div class="bg-blue-600 p-2 rounded-lg"><i class="fas fa-hospital-user text-white text-xl" aria-hidden="true"></i></div>
+                <span class="text-2xl font-bold text-slate-800 tracking-tight">Health<span class="text-blue-600">OS</span></span>
+            </div>
+            <p id="forgot-unavailable" hidden role="status"
+                class="bg-white border border-slate-200 rounded-2xl p-6 text-sm text-slate-700">
+                A recuperação de senha está indisponível neste ambiente.
+                <a href="/login" class="text-blue-700 underline">Voltar ao login</a></p>
+            <p id="forgot-success" hidden role="status"
+                class="bg-white border border-emerald-200 rounded-2xl p-6 text-sm text-emerald-800"></p>
+            <form id="forgot-form" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4" novalidate>
+                <h1 class="text-xl font-bold text-slate-900">Esqueci minha senha</h1>
+                <p class="text-xs text-slate-600">Informe o e-mail da conta. Se ela puder recuperar a senha, enviaremos um link válido por 30 minutos.</p>
+                <div>
+                    <label for="forgot-email" class="block text-sm font-medium text-slate-700">E-mail</label>
+                    <input id="forgot-email" name="email" type="email" autocomplete="username" required maxlength="255"
+                        class="w-full p-2 border rounded-lg mt-1">
+                </div>
+                <p id="forgot-error" role="alert" class="text-sm text-red-700 min-h-[1.25rem]"></p>
+                <button id="forgot-submit" type="submit"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg disabled:opacity-60">
+                    Enviar link</button>
+                <p class="text-sm text-center"><a href="/login" class="text-blue-700 underline">Voltar ao login</a></p>
+            </form>
+        </div>
+    </main>
+    <script type="module" src="/static/js/pages/forgot-password.js"></script>
+</body>
+</html>

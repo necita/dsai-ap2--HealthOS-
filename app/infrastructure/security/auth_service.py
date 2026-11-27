@@ -24,7 +24,7 @@ from app.domain.entities.user import User
 from app.domain.events import DomainEvent, EventType
 from app.infrastructure.events import build_publisher
 from app.infrastructure.persistence.models.auth_model import (
-    AuthLoginAttemptModel, AuthSessionModel, UserAccessProfileModel,
+    AccountRequestModel, AuthLoginAttemptModel, AuthSessionModel, UserAccessProfileModel,
 )
 from app.infrastructure.persistence.models.patient_model import PatientModel
 from app.infrastructure.persistence.models.professional_model import ProfessionalModel
@@ -43,6 +43,7 @@ MAX_FAILURES_PER_ACCOUNT = 5
 MAX_FAILURES_PER_IP = 20
 TOUCH_INTERVAL = timedelta(seconds=60)
 GENERIC_LOGIN_ERROR = "E-mail ou senha inválidos."
+PENDING_APPROVAL_MESSAGE = "Cadastro aguardando aprovação de um administrador."
 
 
 class AuthError(Exception):
@@ -160,11 +161,13 @@ class AuthService(_Base):
             raise AuthError(429, "Muitas tentativas. Aguarde alguns minutos e tente novamente.")
 
         user = await self.session.scalar(select(UserModel).where(func.lower(UserModel.email) == email))
+        password_ok = False
         if user is None:
             burn_verification_time(password)
             valid = False
         else:
-            valid = verify_password(password, user.password_hash) and bool(user.is_active)
+            password_ok = verify_password(password, user.password_hash)
+            valid = password_ok and bool(user.is_active)
 
         self.session.add(AuthLoginAttemptModel(email_hash=email_hash, ip_hash=ip_hash, succeeded=valid,
                                                attempted_at=now))
@@ -172,6 +175,10 @@ class AuthService(_Base):
             await self._publish(EventType.LOGIN_FAILED, user.id if user else failure_entity,
                                 "Tentativa de login recusada.", {"conta_existente": user is not None})
             await self.session.commit()  # a tentativa conta mesmo com a resposta de erro
+            # Cadastro público pendente: só quem sabe a senha descobre que a conta aguarda aprovação.
+            if password_ok and await self.session.scalar(select(AccountRequestModel.id).where(
+                    AccountRequestModel.user_id == user.id, AccountRequestModel.status == "PENDENTE")):
+                raise AuthError(403, PENDING_APPROVAL_MESSAGE)
             raise AuthError(401, GENERIC_LOGIN_ERROR)
 
         role = await self._role_of(user.id)
