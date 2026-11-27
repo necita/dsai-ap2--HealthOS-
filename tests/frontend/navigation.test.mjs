@@ -77,8 +77,14 @@ test("trocar de perfil refaz as sugestões sem recarregar", () => {
     setProfile(nurse);
     assert.deepEqual(forYouHrefs(0), ["/", "/app/painel", "/app/prontuario", "/app/consultas", "/app/alertas", "/app/laboratorio"]);
     assert.equal(env.document.querySelector("[data-for-you-label]").textContent, "Perfil: Rui Costa");
-    const button = env.document.querySelector("[data-profile]");
-    assert.equal(button.getAttribute("aria-label"), "Perfil de demonstração: Rui Costa, Enfermeiro(a) (trocar)");
+    // A identidade é só exibida (vem da sessão): não há botão nem diálogo para trocar de perfil.
+    const identity = env.document.querySelector("[data-profile]");
+    assert.equal(identity.tagName, "P");
+    assert.equal(env.document.querySelector("[data-profile-description]").textContent,
+        "Conectado como Rui Costa (Enfermeiro(a))");
+    identity.click();
+    assert.equal(env.document.getElementById("profile-picker"), null);
+    assert.equal(env.document.querySelectorAll("[data-sector], [data-patient-search]").length, 0);
 });
 
 test("rótulo do perfil é escapado e perfis antigos sem tipo recebem a sugestão genérica", () => {

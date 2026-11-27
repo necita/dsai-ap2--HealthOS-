@@ -258,6 +258,12 @@ app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), na
 async def read_index():
     return FileResponse(os.path.join(BASE_DIR, "index.html"))
 
+# Página de login (ADR-031). Pública: só o formulário; a autenticação é POST /api/v1/auth/login.
+# As demais páginas checam a sessão em /api/v1/auth/me e trazem quem não está autenticado para cá.
+@app.get("/login", response_class=FileResponse, include_in_schema=False)
+async def read_login():
+    return FileResponse(os.path.join(BASE_DIR, "static", "login.html"))
+
 # Navegadores pedem /favicon.ico por conta própria (inclusive no /docs); as páginas usam o SVG.
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():

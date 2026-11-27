@@ -1,12 +1,11 @@
-// Perfil de demonstração (sem autenticação — ADR-002) e sino de notificações.
-// O perfil escolhe qual caixa de entrada é exibida (paciente, profissional ou setor) e as
-// sugestões do menu "Para você" (ADR-027). Profissionais guardam também o tipo.
-import { apiCall } from '../core/api.js';
-import { escapeHtml } from '../core/dom.js';
+// Perfil da sessão e sino de notificações (ADR-031).
+// O perfil vem da sessão validada no backend (GET /auth/me): não há escolha de perfil no navegador.
+// Ele define a caixa de entrada exibida (paciente, profissional ou setor) e as sugestões do menu
+// "Para você" (ADR-027). O que cada conta pode ler ou alterar continua decidido só pelo backend.
+import { apiCall, browser } from '../core/api.js';
 import { PROFESSIONAL_TYPES } from '../core/labels.js';
-import { activeProfessionals, groupedProfessionalOptions } from '../core/professionals.js';
+import { PROFILE_STORAGE_KEY, profileFromSession, roleLabel, storeProfile } from '../core/session.js';
 
-const STORAGE_KEY = 'healthos.profile';
 export const SECTORS = {
     RECEPCAO: 'Recepção', LABORATORIO: 'Laboratório', FARMACIA: 'Farmácia',
     ENFERMAGEM: 'Enfermagem', COORDENACAO_CLINICA: 'Coordenação clínica', ADMINISTRACAO: 'Administração',
@@ -15,15 +14,46 @@ const DEFAULT_PROFILE = { audience: 'SETOR', sector: 'ADMINISTRACAO', label: 'Ad
 
 export function getProfile() {
     try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULT_PROFILE;
+        return JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY)) || DEFAULT_PROFILE;
     } catch {
         return DEFAULT_PROFILE;
     }
 }
 
+/** Atualiza o perfil exibido. Só a sessão (abaixo) chama em uso normal; os testes também usam. */
 export function setProfile(profile) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(profile)); } catch { /* armazenamento indisponível */ }
+    storeProfile(profile);
     window.dispatchEvent(new CustomEvent('healthos:profile', { detail: profile }));
+}
+
+/**
+ * Antes de qualquer página montar, confirma a sessão no backend e regrava o perfil a partir dela
+ * (o que estiver guardado no navegador é sobrescrito). Sem sessão, a API responde 401 e o cliente
+ * leva ao /login; a página não continua. Sem conexão, a página segue e mostra os próprios erros.
+ */
+async function loadSession() {
+    if (window.location.pathname === '/login') return null;
+    try {
+        const me = await apiCall('/auth/me');
+        if (!me?.user_id || !me?.role) return null;
+        storeProfile(await profileFromSession(me));
+        return me;
+    } catch (error) {
+        if (error.status === 401) {
+            storeProfile(null);
+            return new Promise(() => {}); // a navegação para /login já começou
+        }
+        return null;
+    }
+}
+
+export const session = await loadSession();
+
+/** Encerra a sessão no backend (revoga o token) e volta ao login. */
+export async function logout() {
+    try { await apiCall('/auth/logout', 'POST'); } catch { /* sessão já encerrada ou API fora do ar */ }
+    storeProfile(null);
+    browser.go('/login');
 }
 
 /** Parâmetros de consulta da caixa de entrada do perfil atual. */
@@ -44,86 +74,43 @@ async function refreshBell(button) {
     } catch { /* o sino é auxiliar; falhas não bloqueiam a página */ }
 }
 
-function openPicker() {
-    let dialog = document.getElementById('profile-picker');
-    if (!dialog) {
-        dialog = document.createElement('div');
-        dialog.id = 'profile-picker';
-        dialog.className = 'modal';
-        dialog.setAttribute('role', 'dialog');
-        dialog.setAttribute('aria-modal', 'true');
-        dialog.innerHTML = `
-            <div class="bg-white p-6 rounded-2xl w-full max-w-md shadow-2xl relative">
-                <button data-close-profile aria-label="Fechar" class="absolute top-4 right-4 text-slate-500 hover:text-slate-600"><i class="fas fa-times"></i></button>
-                <h3 class="text-xl font-bold text-slate-800 mb-1">Perfil de demonstração</h3>
-                <p class="text-xs text-slate-600 mb-4">Sem senha: o perfil escolhe a caixa de notificações e as
-                    sugestões do menu "Para você". Todas as telas continuam acessíveis.</p>
-                <div class="space-y-4">
-                    <div><span class="text-sm font-medium text-slate-700">Setor</span>
-                        <div class="flex flex-wrap gap-2 mt-2">${Object.entries(SECTORS).map(([key, label]) =>
-                            `<button data-sector="${key}" class="px-3 py-1 rounded-lg border text-sm hover:bg-blue-50">${label}</button>`).join('')}</div></div>
-                    <label class="block text-sm font-medium text-slate-700">Profissional
-                        <select data-professional class="w-full p-2 border rounded-lg mt-1"><option value="">Carregando...</option></select></label>
-                    <label class="block text-sm font-medium text-slate-700">Paciente
-                        <input data-patient-search type="search" placeholder="Buscar por nome" class="w-full p-2 border rounded-lg mt-1"></label>
-                    <ul data-patient-results class="divide-y max-h-40 overflow-y-auto"></ul>
-                </div>
-            </div>`;
-        document.body.appendChild(dialog);
-        dialog.addEventListener('click', event => {
-            if (event.target === dialog || event.target.closest('[data-close-profile]')) dialog.classList.remove('active');
-            const sector = event.target.closest('[data-sector]');
-            if (sector) choose({ audience: 'SETOR', sector: sector.dataset.sector, label: SECTORS[sector.dataset.sector] });
-            const patient = event.target.closest('[data-patient-id]');
-            if (patient) choose({ audience: 'PACIENTE', recipient_id: patient.dataset.patientId, label: patient.dataset.label });
-        });
-        const select = dialog.querySelector('[data-professional]');
-        activeProfessionals().then(professionals => {
-            select.innerHTML = '<option value="">Selecione</option>' + groupedProfessionalOptions(professionals, { withType: true });
-        }).catch(() => { select.innerHTML = '<option value="">Indisponível</option>'; });
-        select.addEventListener('change', () => select.value && choose({
-            audience: 'PROFISSIONAL', recipient_id: select.value, label: select.selectedOptions[0].textContent,
-            professional_type: select.selectedOptions[0].dataset.type }));
-        let debounce;
-        dialog.querySelector('[data-patient-search]').addEventListener('input', event => {
-            clearTimeout(debounce);
-            debounce = setTimeout(async () => {
-                const page = await apiCall(`/patients?${new URLSearchParams({ q: event.target.value, limit: 6 })}`);
-                dialog.querySelector('[data-patient-results]').innerHTML = page.items.map(p => `
-                    <li><button data-patient-id="${escapeHtml(p.id)}" data-label="${escapeHtml(p.full_name)}"
-                        class="w-full text-left px-2 py-2 text-sm hover:bg-blue-50">${escapeHtml(p.full_name)}</button></li>`).join('');
-            }, 250);
-        });
-    }
-    function choose(profile) {
-        setProfile(profile);
-        dialog.classList.remove('active');
-    }
-    dialog.classList.add('active');
+function describe(profile) {
+    const type = PROFESSIONAL_TYPES[profile.professional_type];
+    const role = profile.role ? roleLabel(profile.role) : null;
+    const detail = [type || role, profile.is_demo ? 'demonstração somente leitura' : null].filter(Boolean).join(', ');
+    return `Conectado como ${profile.label}${detail ? ` (${detail})` : ''}`;
 }
 
-/** Acrescenta seletor de perfil e sino à barra de navegação. */
+/** Acrescenta a identidade da sessão, o sino e o botão Sair à barra de navegação. */
 export function mountProfileControls(container) {
     const wrapper = document.createElement('div');
     wrapper.className = 'flex items-center gap-1 shrink-0';
     wrapper.innerHTML = `
-        <button data-profile class="px-2 py-2 rounded-md text-xs sm:text-sm text-slate-600 hover:bg-slate-100 flex items-center gap-1 max-w-[10rem]">
-            <i class="fas fa-user-circle" aria-hidden="true"></i><span class="hidden sm:inline md:hidden xl:inline truncate" data-profile-label></span></button>
+        <p data-profile class="px-2 py-2 text-xs sm:text-sm text-slate-600 flex items-center gap-1 max-w-[12rem]">
+            <i class="fas fa-user-circle" aria-hidden="true"></i>
+            <span class="hidden sm:inline md:hidden xl:inline truncate" data-profile-label aria-hidden="true"></span>
+            <span class="sr-only" data-profile-description></span></p>
         <a href="/app/notificacoes" data-bell class="relative px-2 py-2 rounded-md text-slate-600 hover:bg-slate-100">
             <i class="fas fa-bell" aria-hidden="true"></i>
-            <span data-unread class="hidden absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[10px] font-bold rounded-full px-1.5 leading-4"></span></a>`;
+            <span data-unread class="hidden absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[10px] font-bold rounded-full px-1.5 leading-4"></span></a>
+        <button type="button" data-logout class="px-2 py-2 rounded-md text-xs sm:text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-1">
+            <i class="fas fa-right-from-bracket" aria-hidden="true"></i><span>Sair</span></button>`;
     container.prepend(wrapper);
     const label = wrapper.querySelector('[data-profile-label]');
+    const description = wrapper.querySelector('[data-profile-description]');
     const bell = wrapper.querySelector('[data-bell]');
-    const button = wrapper.querySelector('[data-profile]');
     const update = () => {
         const profile = getProfile();
-        const type = PROFESSIONAL_TYPES[profile.professional_type];
         label.textContent = profile.label;
-        button.setAttribute('aria-label', `Perfil de demonstração: ${profile.label}${type ? `, ${type}` : ''} (trocar)`);
+        description.textContent = describe(profile);
+        wrapper.querySelector('[data-profile]').title = describe(profile);
         refreshBell(bell);
     };
-    button.addEventListener('click', openPicker);
+    const exit = wrapper.querySelector('[data-logout]');
+    exit.addEventListener('click', async () => {
+        exit.disabled = true;
+        await logout();
+    });
     window.addEventListener('healthos:profile', update);
     window.addEventListener('healthos:inbox-changed', () => refreshBell(bell));
     update();

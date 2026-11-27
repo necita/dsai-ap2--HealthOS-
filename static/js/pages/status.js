@@ -33,14 +33,33 @@ async function load() {
         toast(err.message, 'error');
         return;
     }
-    const metrics = await apiCall('/metrics', 'GET', null, { root: true });
+    // Sem a permissão de monitoramento (ADR-031, RS-14), /status traz só o estado geral e /metrics
+    // não é consultado: a página mostra o que o perfil pode ver.
+    if (!status.database) {
+        const ok = status.status === 'ok';
+        tiles.innerHTML = tile('Aplicação', ok ? 'Operacional' : 'Degradada', ok ? 'ok' : 'bad');
+        const restricted = 'Detalhes do banco e métricas por rota: restritos à administração do sistema.';
+        renderEmpty(document.getElementById('db-records'), restricted);
+        const body = document.getElementById('routes-body');
+        body.innerHTML = '<tr><td colspan="5"></td></tr>';
+        renderEmpty(body.querySelector('td'), restricted);
+        return;
+    }
+    let metrics = null;
+    let metricsError = null;
+    try {
+        metrics = await apiCall('/metrics', 'GET', null, { root: true });
+    } catch (err) {
+        metricsError = err.message;
+    }
     const dbOk = status.database.status === 'ok';
 
     tiles.innerHTML = [
         tile('Aplicação', status.status === 'ok' ? 'Operacional' : 'Degradada', status.status === 'ok' ? 'ok' : 'bad'),
         tile('Banco de dados', dbOk ? `${status.database.dialect} · ${status.database.latency_ms} ms` : 'Erro', dbOk ? 'ok' : 'bad'),
         tile('Tempo no ar', formatUptime(status.uptime_seconds)),
-        tile('Taxa de erro', `${(metrics.error_rate * 100).toFixed(1)}%`, metrics.errors_total ? 'bad' : 'ok'),
+        metrics ? tile('Taxa de erro', `${(metrics.error_rate * 100).toFixed(1)}%`, metrics.errors_total ? 'bad' : 'ok')
+            : tile('Taxa de erro', 'Indisponível para o seu perfil'),
     ].join('');
 
     const records = status.database.records || {};
@@ -51,6 +70,11 @@ async function load() {
         </div>`).join('');
 
     const body = document.getElementById('routes-body');
+    if (!metrics) {
+        body.innerHTML = '<tr><td colspan="5"></td></tr>';
+        renderEmpty(body.querySelector('td'), `Métricas por rota: ${metricsError}`);
+        return;
+    }
     const routes = Object.entries(metrics.routes).sort((a, b) => b[1].count - a[1].count);
     if (!routes.length) {
         body.innerHTML = '<tr><td colspan="5"></td></tr>';

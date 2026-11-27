@@ -23,8 +23,8 @@ Em produção (`ENVIRONMENT=production`) ela é desligada, junto com `/openapi.j
 * HTML + JavaScript (módulos ES) + Tailwind via CDN
 * Render
 
-> ⚠️ **Aplicação didática.** Todos os dados são fictícios, não há autenticação
-> real e nada aqui substitui avaliação de um profissional de saúde.
+> ⚠️ **Aplicação didática.** Todos os dados são fictícios e nada aqui substitui avaliação de um
+> profissional de saúde.
 
 ## ▶️ Executando localmente
 
@@ -145,12 +145,12 @@ O gerador é determinístico e idempotente: rodar de novo não duplica registros
 Para popular automaticamente no startup, defina `SEED_DEMO_DATA=True` no `.env`.
 Ao final, as regras de alerta são avaliadas e geram alertas e notificações para os setores.
 
-Não há login nem senha (ADR-002): o **perfil de demonstração** (canto superior direito) é um setor
-(Recepção, Laboratório, Farmácia, Enfermagem, Coordenação clínica, Administração), um profissional
-(com o tipo: médico, enfermeiro, farmacêutico...) ou um paciente. O perfil escolhe a caixa de
-notificações, a visão inicial do Painel e do portal (Paciente, Médico, Enfermagem ou Psicologia) e as
-sugestões do menu **"Para você"**; os menus
-"Atendimento" e "Gestão" continuam com todas as telas — é orientação, não controle de acesso.
+O acesso é por login em `/login` (ADR-031). Quem não tem sessão, ou tem a sessão expirada, é
+levado ao login. O perfil exibido no canto superior direito vem da sessão (`/api/v1/auth/me`) e não
+pode ser trocado no navegador: ele define a caixa de notificações, a visão inicial do Painel e do
+portal e as sugestões do menu **"Para você"**. O que cada conta lê ou altera é decidido só pelo
+backend; os menus "Atendimento" e "Gestão" mostram todas as telas, e as que o perfil não pode usar
+respondem com "Seu perfil não permite esta operação." O botão **Sair** encerra a sessão.
 
 ### Relatórios e busca
 

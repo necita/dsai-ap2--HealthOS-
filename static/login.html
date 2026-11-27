@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>HealthOS | Entrar</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col">
+    <main class="flex-1 flex items-center justify-center px-4 py-10">
+        <div class="w-full max-w-sm">
+            <div class="flex items-center justify-center gap-2 mb-6">
+                <div class="bg-blue-600 p-2 rounded-lg"><i class="fas fa-hospital-user text-white text-xl" aria-hidden="true"></i></div>
+                <span class="text-2xl font-bold text-slate-800 tracking-tight">Health<span class="text-blue-600">OS</span></span>
+            </div>
+            <form id="login-form" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4" novalidate>
+                <h1 class="text-xl font-bold text-slate-900">Entrar</h1>
+                <div>
+                    <label for="login-email" class="block text-sm font-medium text-slate-700">E-mail</label>
+                    <input id="login-email" name="email" type="email" autocomplete="username" required maxlength="255"
+                        class="w-full p-2 border rounded-lg mt-1">
+                </div>
+                <div>
+                    <label for="login-password" class="block text-sm font-medium text-slate-700">Senha</label>
+                    <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="256"
+                        class="w-full p-2 border rounded-lg mt-1">
+                </div>
+                <p id="login-error" role="alert" class="text-sm text-red-700 min-h-[1.25rem]"></p>
+                <button id="login-submit" type="submit"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg disabled:opacity-60">
+                    Entrar</button>
+            </form>
+            <p class="text-xs text-slate-600 mt-4 text-center">
+                Ambiente didático: todos os dados são fictícios. As contas de demonstração são somente
+                leitura e as credenciais são fornecidas pela equipe.</p>
+        </div>
+    </main>
+    <script type="module" src="/static/js/pages/login.js"></script>
+</body>
+</html>
