@@ -4,12 +4,14 @@ import shlex
 from pathlib import Path
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 import pytest
+import uvicorn
 from uvicorn.main import main as uvicorn_cli
 
 import main
@@ -80,15 +82,59 @@ def test_production_refuses_any_trusted_proxy_list(proxies):
     assert len(problems) == 1 and "FORWARDED_ALLOW_IPS" in problems[0]
 
 
+# O Render injeta FORWARDED_ALLOW_IPS=* em todo serviço Python (variável padrão, fora do painel).
+RENDER_INJECTED = {"FORWARDED_ALLOW_IPS": "*"}
+ENV_PREFIX = ["env", "-u", "FORWARDED_ALLOW_IPS"]
+
+
+def _split_env_prefix(command: list[str]) -> tuple[list[str], set[str]]:
+    """Separa o prefixo `env -u VAR ...` do comando; devolve o resto e as variáveis removidas."""
+    removed = set()
+    if command[:1] == ["env"]:
+        command = command[1:]
+        while command[:1] == ["-u"]:
+            removed.add(command[1])
+            command = command[2:]
+    return command, removed
+
+
 def test_render_start_command_never_reads_forwarded_headers():
     """O comando publicado no render.yaml, interpretado pelo próprio uvicorn (versão fixada)."""
     command = shlex.split(_render_start_command().replace("$PORT", "10000"))
-    assert command[0] == "uvicorn"
-    params = uvicorn_cli.make_context("uvicorn", command[1:]).params
+    assert command[:3] == ENV_PREFIX
+    uvicorn_args, removed = _split_env_prefix(command)
+    assert removed == {"FORWARDED_ALLOW_IPS"} and uvicorn_args[0] == "uvicorn"
+    params = uvicorn_cli.make_context("uvicorn", uvicorn_args[1:]).params
     assert params["proxy_headers"] is False
     assert params["forwarded_allow_ips"] is None
     text = (ROOT / "render.yaml").read_text(encoding="utf-8")
     assert not re.search(r"key:\s*FORWARDED_ALLOW_IPS", text)  # variável não publicada no Blueprint
+
+
+def test_uvicorn_never_inherits_the_wildcard_injected_by_render(monkeypatch):
+    """Mesmo que o --no-proxy-headers fosse retirado, sem a variável o uvicorn confiaria só no loopback."""
+    command, removed = _split_env_prefix(shlex.split(_render_start_command().replace("$PORT", "10000")))
+    without_flag = [arg for arg in command[1:] if arg != "--no-proxy-headers"]
+    params = uvicorn_cli.make_context("uvicorn", without_flag).params
+    assert params["proxy_headers"] is True and params["forwarded_allow_ips"] is None
+
+    def trusted() -> str:  # o uvicorn lê FORWARDED_ALLOW_IPS ao montar a Config (versão fixada)
+        return uvicorn.Config("main:app", forwarded_allow_ips=params["forwarded_allow_ips"]).forwarded_allow_ips
+
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
+    assert trusted() == "*"  # ambiente do Render sem o env -u
+    for name in removed:
+        monkeypatch.delenv(name)
+    assert trusted() == "127.0.0.1,::1"  # com o env -u do comando publicado
+
+
+@pytest.mark.skipif(shutil.which("env") is None, reason="utilitário env indisponível neste sistema")
+def test_env_utility_removes_the_variable_for_the_process():
+    """O `env -u` real (coreutils, o mesmo da imagem Linux do Render) tira a variável só do processo filho."""
+    probe = [sys.executable, "-c", "import os; print(os.environ.get('FORWARDED_ALLOW_IPS'))"]
+    result = subprocess.run([*ENV_PREFIX, *probe], env={**os.environ, **RENDER_INJECTED},
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0 and result.stdout.strip() == "None"
 
 
 def test_ip_limit_is_disabled_only_in_production(monkeypatch):
@@ -257,6 +303,18 @@ def test_production_disables_interactive_docs(tmp_path):
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "None None None []"
     assert not (tmp_path / "nao-usado.db").exists()  # só importa: nenhum banco é criado
+
+
+def test_production_starts_on_render_through_the_published_command(tmp_path):
+    """Ambiente do Render (FORWARDED_ALLOW_IPS=* injetada): o env -u do comando publicado remove a
+    variável e a aplicação inicia; sem o prefixo, a checagem de produção continua recusando."""
+    _, removed = _split_env_prefix(shlex.split(_render_start_command()))
+    render_env = {**PRODUCTION_ENV, **RENDER_INJECTED}
+    through_command = {**render_env, **{name: None for name in removed}}
+    result = _import_main(tmp_path, **through_command)
+    assert result.returncode == 0, result.stderr
+    refused = _import_main(tmp_path, **render_env)
+    assert refused.returncode != 0 and "FORWARDED_ALLOW_IPS" in refused.stderr
 
 
 @pytest.mark.parametrize("change, expected", [

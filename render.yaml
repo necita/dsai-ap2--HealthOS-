@@ -16,7 +16,10 @@ services:
     # sem IP de cliente comprovado, o limite de tentativas por IP fica desligado em produção e vale
     # o limite por conta (README, "Proxy e limite de tentativas"). Não definir FORWARDED_ALLOW_IPS:
     # em produção a aplicação não inicia com ela.
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --no-proxy-headers
+    # env -u FORWARDED_ALLOW_IPS: o Render injeta FORWARDED_ALLOW_IPS=* em todo serviço Python
+    # (variável padrão, fora da lista do painel). O comando a remove só para este processo; sem ela,
+    # o uvicorn confiaria apenas em 127.0.0.1 mesmo se o --no-proxy-headers fosse retirado.
+    startCommand: env -u FORWARDED_ALLOW_IPS uvicorn main:app --host 0.0.0.0 --port $PORT --no-proxy-headers
     healthCheckPath: /health
     envVars:
       # "production" desliga /docs, /redoc e /openapi.json, desliga o limite de login por IP e exige

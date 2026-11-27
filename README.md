@@ -74,7 +74,7 @@ Acesse `http://127.0.0.1:8000/` (portal), `/app/painel`, `/app/prontuario`, `/ap
 | `ENVIRONMENT` | em produção | `development` | `production` desliga `/docs`, `/redoc` e `/openapi.json`, desliga o limite de login por IP e exige `ALLOWED_ORIGINS`, `COOKIE_SECURE` e `SECRET_KEY` forte |
 | `ALLOWED_ORIGINS` | em produção | `https://<servico>.onrender.com` | Origens aceitas nas requisições que alteram dados; em produção só valem as `https://` listadas aqui |
 | `COOKIE_SECURE` | em produção | `auto` (local) / `true` (produção) | Marca o cookie de sessão como Secure; atrás do proxy do Render precisa ser `true` |
-| `FORWARDED_ALLOW_IPS` | não definir em produção | — | Lida pelo uvicorn. Em produção o `X-Forwarded-For` não é aceito (`--no-proxy-headers`) e, com a variável definida, a aplicação não inicia |
+| `FORWARDED_ALLOW_IPS` | não definir em produção | — | Lida pelo uvicorn. Em produção o `X-Forwarded-For` não é aceito (`--no-proxy-headers`) e, com a variável definida, a aplicação não inicia. O Render injeta `*` em serviços Python; o start a remove com `env -u` |
 | `DEMO_ACCOUNTS_PASSWORD`, `DEMO_ADMIN_PASSWORD` | não | — | Criam as contas fictícias de demonstração. Só no painel ou no ambiente local; nunca no repositório |
 
 ### Deploy no Render
@@ -83,7 +83,9 @@ O AP2 tem serviço próprio no Render (`dsai-ap2-healthos`, em [`render.yaml`](r
 como Blueprint novo a partir deste repositório. O serviço do AP1 não é reutilizado nem alterado.
 
 - **Build Command:** `pip install -r requirements.txt`
-- **Start Command:** `uvicorn main:app --host 0.0.0.0 --port $PORT --no-proxy-headers`
+- **Start Command:** `env -u FORWARDED_ALLOW_IPS uvicorn main:app --host 0.0.0.0 --port $PORT --no-proxy-headers`
+  (o Render define `FORWARDED_ALLOW_IPS=*` em todo serviço Python, fora da lista do painel; o
+  `env -u` a remove só para o processo da aplicação)
 - **Python:** 3.13 (`.python-version`). Se `PYTHON_VERSION` estiver definida no painel, ela
   prevalece: mantenha-a em 3.13.x — o padrão atual do Render (3.14) não tem pacotes para as versões
   fixadas.
@@ -113,7 +115,9 @@ usuários, acrescenta o IP do cliente ao `X-Forwarded-For` sem apagar o que o cl
 portanto, forma comprovada de identificar o IP real do visitante. Decisão:
 
 - **O `X-Forwarded-For` não é aceito:** o start usa `--no-proxy-headers`, e com
-  `FORWARDED_ALLOW_IPS` definida a aplicação não inicia em produção. O cliente não escolhe o IP
+  `FORWARDED_ALLOW_IPS` definida a aplicação não inicia em produção. O `*` que o Render injeta
+  por padrão é removido pelo `env -u FORWARDED_ALLOW_IPS` do start; sem ele, mesmo que o
+  `--no-proxy-headers` fosse retirado, o uvicorn confiaria só no loopback. O cliente não escolhe o IP
   visto pela aplicação.
 - **Em produção o limite por IP (20 falhas em 15 minutos) fica desligado.** Com o endereço interno
   do balanceador, todos os visitantes dividiriam esse contador, e qualquer pessoa bloquearia o
