@@ -21,6 +21,10 @@ from config.settings import settings
 
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 CSRF_HEADER = "x-healthos-request"
+# Única escrita liberada às contas de demonstração no modo somente leitura (o login é público e
+# não passa por aqui). Lista fechada: rota nova de escrita fica bloqueada sem precisar de código.
+DEMO_WRITES_ALLOWED = frozenset({("POST", "/api/v1/auth/logout")})
+DEMO_READ_ONLY_DETAIL = "Demonstração somente leitura: contas de demonstração não alteram dados."
 
 
 def _deny(code: int, detail: str) -> HTTPException:
@@ -94,6 +98,13 @@ def clinical_content_allowed(context: Optional[AccessContext]) -> bool:
     return context.is_demo and definition is not None and definition.clinical
 
 
+def demo_write_blocked(context: AccessContext, method: str, path: str) -> bool:
+    """Modo somente leitura (DEMO_READ_ONLY). `is_demo` vem da sessão validada no backend (perfil de
+    acesso gravado no banco), nunca de algo enviado pelo cliente."""
+    return (settings.DEMO_READ_ONLY and context.is_demo and method.upper() in UNSAFE_METHODS
+            and (method.upper(), path) not in DEMO_WRITES_ALLOWED)
+
+
 def _phase1_gate(context: AccessContext, clinical: bool) -> None:
     """Bloqueio provisório enquanto não há escopo por paciente (SPEC, "Restrições de publicação")."""
     if settings.PATIENT_SCOPE_ENFORCED:
@@ -130,6 +141,8 @@ async def authorize(request: Request, session: AsyncSession = Depends(get_db)) -
     context = await _session_context(request, session)
     if context is None:
         raise _deny(status.HTTP_401_UNAUTHORIZED, "Sessão ausente ou expirada. Faça login.")
+    if demo_write_blocked(context, request.method, getattr(route, "path", "")):
+        raise _deny(status.HTTP_403_FORBIDDEN, DEMO_READ_ONLY_DETAIL)
     if rule.permission != AUTHENTICATED and not context.can(rule.permission):
         raise _deny(status.HTTP_403_FORBIDDEN, "Seu perfil não permite esta operação.")
     if rule.patient_data:

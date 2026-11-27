@@ -30,6 +30,9 @@ TEST_ADMIN_PASSWORD = "Admin-Testes-2026"
 os.environ["DEMO_ADMIN_PASSWORD"] = TEST_ADMIN_PASSWORD
 os.environ.pop("DEMO_ACCOUNTS_PASSWORD", None)
 os.environ["PATIENT_SCOPE_ENFORCED"] = "False"
+# Os testes herdados escrevem com contas de demonstração; o modo somente leitura é ligado nos
+# próprios testes (tests/api/test_demo_read_only.py).
+os.environ["DEMO_READ_ONLY"] = "False"
 
 import pytest
 from sqlalchemy import create_engine, insert, select

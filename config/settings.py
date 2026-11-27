@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # Contas fictícias de demonstração: só são criadas quando a senha existe no ambiente.
     DEMO_ACCOUNTS_PASSWORD: Optional[str] = None
     DEMO_ADMIN_PASSWORD: Optional[str] = None
+    # Demonstração somente leitura: contas de demonstração (is_demo, gravado no perfil de acesso)
+    # recebem 403 em POST, PUT, PATCH e DELETE, exceto logout. Contas operacionais não são afetadas.
+    # Padrão seguro: ligado. Desligar (False) só localmente, para exercitar o fluxo completo.
+    DEMO_READ_ONLY: bool = True
     # Escopo por paciente e por setor (Fase 2). Desligado, as rotas de conteúdo clínico ficam
     # restritas às contas de demonstração clínicas. Ligar exige a Fase 2 implementada.
     PATIENT_SCOPE_ENFORCED: bool = False
