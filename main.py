@@ -1,10 +1,11 @@
 from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import os
 from datetime import datetime, time, timedelta
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # Importação dos Routers
 from app.presentation.api.v1.auth.router import router as auth_router
@@ -31,7 +32,8 @@ from app.infrastructure.scheduler import AlertScheduler
 from app.infrastructure.seed.lab_catalog import ensure_lab_catalog
 from app.infrastructure.seed.price_table import ensure_price_table
 from app.presentation.api.error_handlers import register_error_handlers
-from app.infrastructure.persistence.database import engine, AsyncSessionLocal
+from app.infrastructure.persistence.database import engine, AsyncSessionLocal, get_db
+from app.infrastructure.security.auth_service import SESSION_COOKIE, AuthService
 from app.infrastructure.persistence.models.user_model import Base
 from app.infrastructure.persistence.models.user_model import UserModel
 from app.infrastructure.persistence.models.schedule_model import ScheduleModel
@@ -215,12 +217,16 @@ app.middleware("http")(request_metrics_middleware)
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    """Cabeçalhos de segurança (RS-15). Respostas da API e das páginas não ficam em cache."""
+    """Cabeçalhos de segurança (RS-15). Respostas da API e das páginas não ficam em cache.
+    Arquivos de /static podem ficar no navegador, mas são revalidados a cada uso (ETag/Last-Modified):
+    depois de um deploy, nenhum módulo JS antigo é reaproveitado sem consultar o servidor."""
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "same-origin")
-    if not request.url.path.startswith("/static/"):
+    if request.url.path.startswith("/static/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    else:
         response.headers.setdefault("Cache-Control", "no-store")
     return response
 
@@ -263,9 +269,14 @@ BASE_DIR = os.path.dirname(__file__)
 # Módulos JavaScript e páginas do frontend
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 
-# Rota para servir o Portal Visual (Landing Page)
+# Portal de atendimento. Só é entregue com sessão válida, conferida no servidor pelo mesmo mecanismo
+# das rotas da API (AuthService.authenticate: token no banco, prazos, conta ativa). Sem sessão, ou com
+# cookie expirado, revogado ou adulterado, vai direto ao /login, sem depender do JavaScript da página.
+# O Location é relativo, então o navegador mantém o esquema (https) da página atual.
 @app.get("/", response_class=FileResponse)
-async def read_index():
+async def read_index(request: Request, session: AsyncSession = Depends(get_db)):
+    if await AuthService(session).authenticate(request.cookies.get(SESSION_COOKIE)) is None:
+        return RedirectResponse("/login", status_code=303)
     return FileResponse(os.path.join(BASE_DIR, "index.html"))
 
 # Página de login (ADR-031). Pública: só o formulário; a autenticação é POST /api/v1/auth/login.

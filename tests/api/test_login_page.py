@@ -79,9 +79,87 @@ def test_login_page_does_not_load_the_session_guard():
 
 
 def test_existing_pages_are_still_served(anonymous):
-    assert anonymous.get("/").status_code == 200
+    assert anonymous.get("/").url.path == "/login"  # sem sessão, o portal leva ao login (abaixo)
     for page in sorted((ROOT / "static" / "pages").glob("*.html")):
         assert anonymous.get(f"/app/{page.stem}").status_code == 200, page.stem
+
+
+# --- Página inicial: sessão conferida no servidor antes de entregar o portal ---------------------
+
+def _assert_redirects_to_login(test_client):
+    response = test_client.get("/", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"  # relativo: o navegador mantém o https
+    assert "Portal do Paciente" not in response.text
+
+
+def _session_token(test_client) -> str:
+    token = test_client.cookies.get("hos_session")
+    assert token
+    return token
+
+
+def test_root_without_session_redirects_to_login(client, anonymous):
+    _assert_redirects_to_login(anonymous)
+    followed = anonymous.get("/")
+    assert followed.status_code == 200 and 'id="login-form"' in followed.text
+
+
+def test_root_with_tampered_or_unknown_cookie_redirects_to_login(client):
+    for value in ("cookie-adulterado", "x" * 43, "x" * 500):
+        _assert_redirects_to_login(TestClient(main.app, cookies={"hos_session": value}))
+
+
+def test_root_with_revoked_session_redirects_to_login(accounts):
+    session_client = accounts.login(accounts.new_client(), accounts.make())
+    token = _session_token(session_client)
+    assert session_client.post("/api/v1/auth/logout").status_code == 204
+    _assert_redirects_to_login(TestClient(main.app, cookies={"hos_session": token}))
+
+
+def test_root_with_expired_session_redirects_to_login(accounts):
+    from datetime import datetime, timedelta
+    from sqlalchemy import create_engine, text
+    from config.settings import settings
+    from app.infrastructure.security.auth_service import token_digest
+
+    session_client = accounts.login(accounts.new_client(), accounts.make())
+    token = _session_token(session_client)
+    engine = create_engine(settings.DATABASE_URL)  # banco descartável dos testes
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE auth_sessions SET idle_expires_at = :past WHERE token_hash = :digest"),
+                     {"past": datetime.now() - timedelta(minutes=1), "digest": token_digest(token)})
+    engine.dispose()
+    _assert_redirects_to_login(TestClient(main.app, cookies={"hos_session": token}))
+    assert session_client.get("/api/v1/auth/me").status_code == 401  # a API concorda: sessão encerrada
+
+
+def test_root_with_valid_session_serves_the_portal(client, accounts):
+    for session_client in (client, accounts.login(accounts.new_client(), accounts.make())):
+        response = session_client.get("/", follow_redirects=False)
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/html")
+        assert response.headers["cache-control"] == "no-store"
+        assert '/static/js/pages/portal.js' in response.text
+
+
+def test_login_page_is_still_public_and_not_cached(anonymous):
+    response = anonymous.get("/login", follow_redirects=False)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("path", ["/static/js/pages/portal.js", "/static/js/components/profile.js",
+                                  "/static/css/app.css", "/static/login.html"])
+def test_static_files_are_revalidated_on_every_use(anonymous, path):
+    """no-cache: o navegador guarda, mas confirma com o servidor (ETag) antes de usar."""
+    response = anonymous.get(path)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers.get("etag") and response.headers.get("last-modified")
+    revalidated = anonymous.get(path, headers={"If-None-Match": response.headers["etag"]})
+    assert revalidated.status_code == 304
+    assert revalidated.headers["cache-control"] == "no-cache"
 
 
 def test_profile_is_not_chosen_in_the_browser():
