@@ -2,7 +2,9 @@
 from typing import Optional
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dtos.assistant_dto import (
@@ -19,7 +21,10 @@ from app.infrastructure.persistence.database import get_db
 from app.infrastructure.persistence.repositories.sqlalchemy_conversation_repository import (
     SQLAlchemyConversationRepository,
 )
+from app.application.services.access_context import AccessContext
+from app.infrastructure.persistence.models.assistant_model import ConversationOwnerModel
 from app.presentation.api.dependencies import get_events
+from app.presentation.api.security import access_context
 from app.presentation.api.v1.clinical_monitoring.router import get_lab, get_vitals
 from app.presentation.api.v1.dashboards.router import get_dashboards
 from app.presentation.api.v1.medical_records.router import get_use_case as get_records
@@ -74,16 +79,22 @@ async def symptoms(request: SymptomsRequestDTO, assistant: AssistantUseCase = As
 
 
 @router.post("/conversations", response_model=ConversationDTO, status_code=status.HTTP_201_CREATED)
-async def start_conversation(request: ConversationCreateDTO, assistant: AssistantUseCase = Assistant):
-    return await assistant.start_conversation(request.patient_id, request.title)
+async def start_conversation(request: ConversationCreateDTO, assistant: AssistantUseCase = Assistant,
+                             session: AsyncSession = Depends(get_db), context: AccessContext = Depends(access_context)):
+    conversation = await assistant.start_conversation(request.patient_id, request.title)
+    # Dono da conversa: o usuário da sessão (care_scope confere em toda leitura e envio).
+    session.add(ConversationOwnerModel(conversation_id=conversation.id, user_id=context.user_id,
+                                       created_at=datetime.now()))
+    return conversation
 
 
 @router.get("/conversations", response_model=Page[ConversationDTO])
-async def list_conversations(patient_id: Optional[uuid.UUID] = None,
+async def list_conversations(request: Request, patient_id: Optional[uuid.UUID] = None,
                              status_: Optional[ConversationStatus] = Query(None, alias="status"),
                              limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
                              assistant: AssistantUseCase = Assistant):
-    return await assistant.conversations_page(patient_id, status_, limit, offset)
+    owner = getattr(request.state, "conversation_owner", None)  # None: todas (conversation:all)
+    return await assistant.conversations_page(patient_id, status_, limit, offset, owner)
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationDTO)

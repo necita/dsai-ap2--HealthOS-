@@ -10,7 +10,7 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Optional
 
-DISCLAIMER = ("Indicador demonstrativo de acompanhamento, calculado com dados fictícios. "
+DISCLAIMER = ("Indicador de acompanhamento, calculado com os registros do sistema. "
               "Não é diagnóstico e não substitui avaliação profissional.")
 
 RECENT_VITALS_TARGET = 3          # medições nos últimos 90 dias

@@ -15,6 +15,8 @@ from app.domain.entities.timeline import TimelineEvent, TimelineEventType
 class PatientSearch:
     query: Optional[str] = None  # trecho do nome, CPF (só dígitos) ou e-mail
     order_by: str = "name"       # "name" ou "recent"
+    only_ids: Optional[frozenset] = None      # escopo assistencial: só estes pacientes
+    priority_ids: Optional[frozenset] = None  # mostrados primeiro (vinculados ao médico)
     limit: int = 20
     offset: int = 0
 

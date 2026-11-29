@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Testes do frontend: componentes e páginas em DOM simulado (jsdom) e revisão em navegador real (axe). Não fazem parte do deploy.",
   "scripts": {
-    "test": "node --test components.test.mjs navigation.test.mjs login.test.mjs registration.test.mjs",
+    "test": "node --test components.test.mjs navigation.test.mjs login.test.mjs registration.test.mjs dashboard-patient.test.mjs",
     "smoke": "node pages.smoke.mjs",
     "flow": "node evolution.flow.mjs && node pharmacy.flow.mjs && node portal.flow.mjs && node care.flow.mjs",
     "a11y": "node a11y.review.mjs"

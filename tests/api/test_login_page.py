@@ -106,18 +106,22 @@ PUBLIC_AUTH_PAGES = {"/cadastro": "register.js", "/recuperar-senha": "forgot-pas
                      "/redefinir-senha": "reset-password.js"}
 
 
-def test_login_page_links_to_signup_and_password_recovery(anonymous):
+def test_login_page_has_no_public_signup(anonymous):
+    """Decisão de 2026-11-27: login só com e-mail e senha; a recuperação aparece se estiver configurada."""
     html = anonymous.get("/login").text
-    assert 'href="/cadastro"' in html and ">Criar conta<" in html
-    assert 'href="/recuperar-senha"' in html and ">Esqueci minha senha<" in html
+    assert 'href="/cadastro"' not in html and "Criar conta" not in html
+    assert '<p id="forgot-area" hidden' in html and 'href="/recuperar-senha"' in html
 
 
 @pytest.mark.parametrize("path, script", PUBLIC_AUTH_PAGES.items())
-def test_public_auth_pages_are_served_without_session_and_flag_the_demo(anonymous, path, script):
+def test_public_auth_pages_are_served_without_session(anonymous, path, script):
     response = anonymous.get(path)
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/html")
     html = response.text
-    assert f"/static/js/pages/{script}" in html and 'id="demo-notice"' in html
+    assert f"/static/js/pages/{script}" in html
+    # Produção: só o cadastro público (desligado por padrão) mantém o aviso de dados sintéticos.
+    assert ('id="demo-notice"' in html) == (path == "/cadastro")
+    assert "Ambiente de demonstração" not in html or path == "/cadastro"
     assert "width=device-width" in html  # responsiva
     assert "value=" not in html.replace('value="PACIENTE"', "").replace('value="MEDICO"', "")
 

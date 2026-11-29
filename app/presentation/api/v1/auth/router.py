@@ -10,13 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application.services.access_context import AccessContext
 from app.infrastructure.mail import mail_enabled
 from app.infrastructure.persistence.database import get_db
-from app.infrastructure.security.auth_service import AuthError, AuthService
+from app.infrastructure.security.auth_service import DEVICE_COOKIE, DEVICE_LIFETIME, AuthError, AuthService
 from app.infrastructure.security.password_reset_service import (
     RESET_REQUESTED, PasswordResetService, send_reset_mail,
 )
 from app.infrastructure.security.registration_service import SIGNUP_RECEIVED, RegistrationService
 from app.presentation.api.security import (
-    access_context, clear_session_cookie, configured_origins, set_session_cookie,
+    access_context, clear_session_cookie, client_ip, configured_origins, cookie_secure, set_session_cookie,
 )
 from config.settings import settings
 
@@ -60,13 +60,17 @@ def _http(error: AuthError) -> HTTPException:
 @router.post("/login", response_model=MeDTO, summary="Entrar (cria a sessão no cookie hos_session)")
 async def login(request: LoginDTO, http_request: Request, response: Response,
                 session: AsyncSession = Depends(get_db)):
+    service = AuthService(session)
     try:
-        token, context = await AuthService(session).login(
-            request.email, request.password, http_request.client.host if http_request.client else "?",
-            http_request.headers.get("user-agent"))
+        token, context = await service.login(
+            request.email, request.password, client_ip(http_request), http_request.headers.get("user-agent"),
+            device_token=http_request.cookies.get(DEVICE_COOKIE))
     except AuthError as error:
         raise _http(error) from None
     set_session_cookie(response, http_request, token)
+    if service.new_device_token:  # dispositivo conhecido: só vai às rotas de autenticação
+        response.set_cookie(DEVICE_COOKIE, service.new_device_token, max_age=int(DEVICE_LIFETIME.total_seconds()),
+                            path="/api/v1/auth", httponly=True, samesite="strict", secure=cookie_secure(http_request))
     return _me(context)
 
 

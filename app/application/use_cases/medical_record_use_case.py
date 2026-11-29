@@ -28,8 +28,8 @@ from app.application.services.events import EventPublisher, NullPublisher
 from app.domain.events import DomainEvent, EventType
 from app.domain.exceptions.common import BusinessRuleViolation, ConflictError, EntityNotFoundError
 
-DISCLAIMER = ("Prontuário didático com dados fictícios. As informações são educacionais "
-              "e não substituem avaliação profissional.")
+DISCLAIMER = ("Informações do prontuário para apoio ao cuidado; não substituem a avaliação do "
+              "profissional responsável.")
 RECENT_DIAGNOSES = 5
 UPCOMING_APPOINTMENTS = 5
 

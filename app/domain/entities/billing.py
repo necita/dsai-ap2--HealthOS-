@@ -176,7 +176,7 @@ class Invoice:
         if self.status in (BillingStatus.PAID, BillingStatus.CANCELLED):
             raise InvalidTransitionError("Fatura", self.status.value, BillingStatus.CANCELLED.value)
         if self.payments:
-            raise BusinessRuleViolation("A fatura já tem pagamentos registrados; o estorno não faz parte deste sistema didático.")
+            raise BusinessRuleViolation("A fatura já tem pagamentos registrados; o estorno não faz parte deste sistema.")
         if len(reason) < 3:
             raise BusinessRuleViolation("Informe o motivo do cancelamento.")
         self.status = BillingStatus.CANCELLED

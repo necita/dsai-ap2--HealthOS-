@@ -23,6 +23,15 @@ class ConversationModel(Base):
         cascade="all, delete-orphan", lazy="selectin", order_by="ConversationMessageModel.created_at")
 
 
+class ConversationOwnerModel(Base):
+    """Dono de cada conversa (tabela nova; conversas antigas ficam sem dono e só o ADMIN as vê)."""
+    __tablename__ = "assistant_conversation_owners"
+
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assistant_conversations.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class ConversationMessageModel(Base):
     __tablename__ = "assistant_messages"
 

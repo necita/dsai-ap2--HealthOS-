@@ -4,6 +4,8 @@ import {
     escapeHtml, enableModalDismiss, formatDateTime, openModal, renderEmpty, renderLoading, showResult, toast,
 } from '../core/dom.js';
 import { renderNav, renderDemoBanner } from '../core/layout.js';
+import { getProfile } from '../components/profile.js';
+import { can } from '../core/session.js';
 import { PROFESSIONAL_STATUS, PROFESSIONAL_TYPES, WEEKDAYS, fillSelect } from '../core/labels.js';
 import { renderPagination } from '../components/pagination.js';
 
@@ -54,6 +56,11 @@ function showDetail(p) {
         return `<tr class="border-b last:border-0"><td class="py-1 pr-4 text-slate-600">${day}</td>
             <td class="py-1">${windows.length ? windows.map(h => `${hhmm(h.start_time)}–${hhmm(h.end_time)}`).join(', ') : '<span class="text-slate-500">—</span>'}</td></tr>`;
     }).join('');
+    // Separação dos perfis (2026-11-27): agenda e atividade só do próprio profissional ou com
+    // autorização explícita (agenda:all); o paciente vê só os dados profissionais.
+    const profile = getProfile();
+    const staff = profile.role !== 'PACIENTE';
+    const ownOrAllowed = can(profile, 'agenda:all') || (profile.audience === 'PROFISSIONAL' && profile.recipient_id === p.id);
     $('detail-body').innerHTML = `
         <h3 id="detail-title" class="text-2xl font-bold text-slate-800">${escapeHtml(p.full_name)}</h3>
         <p class="text-slate-600 mb-4">${escapeHtml(PROFESSIONAL_TYPES[p.professional_type] || '')}
@@ -62,16 +69,16 @@ function showDetail(p) {
             <dt class="text-slate-500">Registro</dt><dd>${escapeHtml(p.registry_number)}</dd>
             <dt class="text-slate-500">Departamento</dt><dd>${escapeHtml(p.department_name || '—')}</dd>
             <dt class="text-slate-500">Situação</dt><dd>${escapeHtml(PROFESSIONAL_STATUS[p.status] || p.status)}</dd>
-            <dt class="text-slate-500">E-mail</dt><dd class="break-all">${escapeHtml(p.email || '—')}</dd>
+            ${staff ? `<dt class="text-slate-500">E-mail</dt><dd class="break-all">${escapeHtml(p.email || '—')}</dd>` : ''}
         </dl>
-        <h4 class="font-semibold text-slate-700 mb-2">Grade semanal</h4>
-        <table class="w-full text-sm mb-6"><tbody>${byDay}</tbody></table>
-        <h4 class="font-semibold text-slate-700 mb-2">Histórico de atividades</h4>
+        ${staff ? `<h4 class="font-semibold text-slate-700 mb-2">Grade semanal</h4>
+        <table class="w-full text-sm mb-6"><tbody>${byDay}</tbody></table>` : ''}
+        ${ownOrAllowed ? `<h4 class="font-semibold text-slate-700 mb-2">Histórico de atividades</h4>
         <div id="detail-activity" class="mb-6" aria-live="polite"></div>
         <a href="/app/consultas?professional=${encodeURIComponent(p.id)}" class="block text-center w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700">
-            <i class="fas fa-calendar-days"></i> Ver agenda</a>`;
+            <i class="fas fa-calendar-days"></i> Ver agenda</a>` : ''}`;
     openModal('modal-detail');
-    loadActivity(p.id);
+    if (ownOrAllowed) loadActivity(p.id);
 }
 
 const ACTIVITY = {

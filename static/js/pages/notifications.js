@@ -1,4 +1,4 @@
-// Caixa de notificações do perfil de demonstração atual.
+// Caixa de notificações do perfil da sessão.
 import { apiCall } from '../core/api.js';
 import { escapeHtml, formatDateTime, renderEmpty, renderLoading, toast } from '../core/dom.js';
 import { renderNav, renderDemoBanner } from '../core/layout.js';

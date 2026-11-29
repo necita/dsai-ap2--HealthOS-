@@ -2,7 +2,7 @@
 
 - `ensure_access_catalog`: sincroniza `permissions`, `roles` e `role_permissions` com o catálogo do
   código (fonte da verdade; não há edição pela API).
-- `ensure_demo_accounts`: cria uma conta fictícia por perfil só quando DEMO_ACCOUNTS_PASSWORD existe;
+- `ensure_demo_accounts`: cria uma conta institucional por perfil só quando DEMO_ACCOUNTS_PASSWORD existe;
   o administrador só com DEMO_ADMIN_PASSWORD. Nenhuma senha fica no repositório.
 """
 from datetime import datetime
@@ -75,28 +75,32 @@ async def _first_patient(session) -> Optional[uuid.UUID]:
 
 # (perfil, apelido do e-mail, nome, base do CPF, tipos de profissional ou None, setor, paciente?)
 _DEMO_ACCOUNTS = [
-    ("MEDICO", "medico", "Conta Demonstração Médico", 900000101, {"MEDICO"}, None, False),
-    ("PROFISSIONAL_SAUDE", "profissional", "Conta Demonstração Profissional de Saúde", 900000102,
+    ("MEDICO", "medico", "Conta Institucional Médico", 900000101, {"MEDICO"}, None, False),
+    ("PROFISSIONAL_SAUDE", "profissional", "Conta Institucional Profissional de Saúde", 900000102,
      {"PSICOLOGO", "NUTRICIONISTA", "FISIOTERAPEUTA"}, None, False),
-    ("ENFERMAGEM", "enfermagem", "Conta Demonstração Enfermagem", 900000103, {"ENFERMEIRO"}, "ENFERMAGEM", False),
-    ("LABORATORIO", "laboratorio", "Conta Demonstração Laboratório", 900000104, None, "LABORATORIO", False),
-    ("FARMACIA", "farmacia", "Conta Demonstração Farmácia", 900000105, None, "FARMACIA", False),
-    ("ADMINISTRATIVO", "administrativo", "Conta Demonstração Administrativo", 900000106, None, "ADMINISTRACAO",
+    ("ENFERMAGEM", "enfermagem", "Conta Institucional Enfermagem", 900000103, {"ENFERMEIRO"}, "ENFERMAGEM", False),
+    ("LABORATORIO", "laboratorio", "Conta Institucional Laboratório", 900000104, None, "LABORATORIO", False),
+    # Farmácia com farmacêutico obrigatório: sem ele a conta não dispensa (o autor da dispensação
+    # precisa ser o profissional da sessão).
+    ("FARMACIA", "farmacia", "Conta Institucional Farmácia", 900000105, {"FARMACEUTICO"}, "FARMACIA", False),
+    ("ADMINISTRATIVO", "administrativo", "Conta Institucional Administrativo", 900000106, None, "ADMINISTRACAO",
      False),
-    ("PACIENTE", "paciente", "Conta Demonstração Paciente", 900000107, None, None, True),
+    ("PACIENTE", "paciente", "Conta Institucional Paciente", 900000107, None, None, True),
 ]
-_DEMO_ADMIN = (ADMIN_ROLE, "admin", "Conta Demonstração Administrador", 900000108, None, None, False)
+_DEMO_ADMIN = (ADMIN_ROLE, "admin", "Conta Institucional Administrador", 900000108, None, None, False)
 
 
 async def _ensure_account(session, password: str, role: str, alias: str, name: str, cpf_base: int,
-                          professional_types, sector, wants_patient) -> str:
+                          professional_types, sector, wants_patient, *, reset_password: bool = True) -> str:
     email = f"{alias}.demo@{DEMO_DOMAIN}"
     user = await session.scalar(select(UserModel).where(func.lower(UserModel.email) == email))
     if user is not None:
         profile = await session.get(UserAccessProfileModel, user.id)
         if profile is None or not profile.is_demo:
-            logger.warning("Conta %s existe e não é de demonstração; mantida sem alteração.", email)
+            logger.warning("Conta %s existe e não é provisionada; mantida sem alteração.", email)
             return "ignorada"
+        if not reset_password:
+            return "existente"
         if not verify_password(password, user.password_hash):  # senha do ambiente trocada
             user.password_hash = hash_password(password)
             await session.execute(AuthSessionModel.__table__.update()
@@ -107,11 +111,9 @@ async def _ensure_account(session, password: str, role: str, alias: str, name: s
 
     professional_id = await _first_professional(session, professional_types) if professional_types else None
     patient_id = await _first_patient(session) if wants_patient else None
-    if (professional_types and professional_id is None and role != "FARMACIA") or (wants_patient and patient_id is None):
-        logger.warning("Conta de demonstração %s não criada: falta profissional ou paciente fictício.", email)
+    if (professional_types and professional_id is None) or (wants_patient and patient_id is None):
+        logger.warning("Conta provisionada %s não criada: falta o profissional ou o paciente do vínculo.", email)
         return "sem vínculo"
-    if role == "FARMACIA":
-        professional_id = await _first_professional(session, {"FARMACEUTICO"})
     role_id = await session.scalar(select(RoleModel.id).where(RoleModel.name == role))
     user = UserModel(email=email, password_hash=hash_password(password), full_name=name, cpf=_cpf(cpf_base),
                      phone=None, is_active=True)
@@ -124,9 +126,34 @@ async def _ensure_account(session, password: str, role: str, alias: str, name: s
     return "criada"
 
 
+async def _active_admin_exists(session: AsyncSession) -> bool:
+    found = await session.scalar(
+        select(UserModel.id).join(user_roles, user_roles.c.user_id == UserModel.id)
+        .join(RoleModel, RoleModel.id == user_roles.c.role_id)
+        .where(RoleModel.name == ADMIN_ROLE, UserModel.is_active.is_(True)).limit(1))
+    return found is not None
+
+
 async def ensure_demo_accounts(session: AsyncSession, accounts_password: Optional[str],
-                               admin_password: Optional[str]) -> dict[str, str]:
+                               admin_password: Optional[str], *, production: bool = False) -> dict[str, str]:
+    """Fora de produção: uma conta por perfil, com a senha do ambiente (desenvolvimento e testes).
+
+    Em produção a senha do ambiente NÃO é mecanismo de acesso: nenhuma conta compartilhada é criada
+    e nenhuma senha é regravada a cada inicialização. Só o primeiro administrador é criado, uma única
+    vez, quando não há nenhum administrador ativo (inicialização de um banco novo); a partir daí as
+    contas são individuais, criadas pelo administrador na tela Usuários e acessos.
+    """
     report: dict[str, str] = {}
+    if production:
+        if accounts_password:
+            logger.warning("DEMO_ACCOUNTS_PASSWORD ignorada em produção: contas compartilhadas não são criadas "
+                           "nem têm a senha regravada; crie contas individuais em Usuários e acessos.")
+        if admin_password and not await _active_admin_exists(session):
+            if password_policy_errors(admin_password):
+                logger.error("Senha do primeiro administrador recusada pela política; conta não criada.")
+            else:
+                report[ADMIN_ROLE] = await _ensure_account(session, admin_password, *_DEMO_ADMIN, reset_password=False)
+        return report
     for password, accounts in ((accounts_password, _DEMO_ACCOUNTS), (admin_password, [_DEMO_ADMIN])):
         if not password:
             continue

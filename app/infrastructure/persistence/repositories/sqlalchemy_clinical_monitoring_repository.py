@@ -164,6 +164,8 @@ class SQLAlchemyLaboratoryRepository(LaboratoryRepository):
         conditions = []
         if filters.patient_id:
             conditions.append(ExamRequestModel.patient_id == filters.patient_id)
+        if filters.patient_ids is not None:
+            conditions.append(ExamRequestModel.patient_id.in_(list(filters.patient_ids)))
         if filters.statuses:
             conditions.append(ExamRequestModel.status.in_([s.value for s in filters.statuses]))
         if filters.exam_type_id:

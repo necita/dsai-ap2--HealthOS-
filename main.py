@@ -95,15 +95,26 @@ app = FastAPI(
 
 @app.on_event("startup")
 async def initialize_database():
-    """Cria tabelas ausentes para permitir executar a demonstração localmente."""
-    if settings.PATIENT_SCOPE_ENFORCED:
-        # Falha segura: sem a Fase 2 (escopo por paciente e por setor), ligar a variável liberaria
-        # o conteúdo clínico a qualquer conta autenticada.
-        raise RuntimeError("PATIENT_SCOPE_ENFORCED=True exige a Fase 2 do controle de acesso (ADR-031).")
+    """Cria tabelas ausentes e os dados de referência (catálogos, perfis e permissões)."""
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
 
-    # Inclui uma agenda ilustrativa para o portal não iniciar sem opções.
+    # Agenda ilustrativa da agenda legada: só fora de produção (em produção nada é criado na
+    # inicialização além dos catálogos de referência).
+    if not _PRODUCTION:
+        await _ensure_illustrative_schedule()
+
+    # Dados de referência: catálogo de exames/laboratórios e tabela de preços.
+    async with AsyncSessionLocal() as session:
+        await ensure_lab_catalog(session)
+        await ensure_price_table(session)
+        await session.commit()
+
+    await _initialize_access_and_data()
+
+
+async def _ensure_illustrative_schedule():
+    """Horários livres da agenda legada para uso local (desenvolvimento)."""
     async with AsyncSessionLocal() as session:
         doctor = await session.scalar(
             select(UserModel).where(UserModel.email == "medico.demo@healthos.local")
@@ -156,12 +167,8 @@ async def initialize_database():
 
         await session.commit()
 
-    # Dados de referência: catálogo de exames/laboratórios e tabela de preços fictícia.
-    async with AsyncSessionLocal() as session:
-        await ensure_lab_catalog(session)
-        await ensure_price_table(session)
-        await session.commit()
 
+async def _initialize_access_and_data():
     # Perfis e permissões (catálogo no código) e contas fictícias de demonstração (ADR-031).
     async with AsyncSessionLocal() as session:
         await ensure_access_catalog(session)
@@ -179,7 +186,8 @@ async def initialize_database():
     # Depois do seed, para as contas se ligarem a profissionais e pacientes fictícios.
     if settings.DEMO_ACCOUNTS_PASSWORD or settings.DEMO_ADMIN_PASSWORD:
         async with AsyncSessionLocal() as session:
-            report = await ensure_demo_accounts(session, settings.DEMO_ACCOUNTS_PASSWORD, settings.DEMO_ADMIN_PASSWORD)
+            report = await ensure_demo_accounts(session, settings.DEMO_ACCOUNTS_PASSWORD, settings.DEMO_ADMIN_PASSWORD,
+                                                production=_PRODUCTION)
             await session.commit()
         logging.getLogger("healthos.access").info("Contas de demonstração: %s", report)
 

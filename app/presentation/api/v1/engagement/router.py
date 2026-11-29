@@ -3,7 +3,7 @@ from datetime import date, datetime, time
 from typing import Literal, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dtos.common import Page
@@ -27,6 +27,7 @@ from app.application.services.access_context import AccessContext
 from app.application.services.audit_redaction import (
     generalize_counts, generalize_event, keeps_content, system_event_types,
 )
+from app.presentation.api.care_scope import care_patient_ids
 from app.presentation.api.dependencies import get_events
 from app.presentation.api.security import access_context, clinical_content_allowed
 
@@ -72,13 +73,19 @@ async def evaluate_alerts(request: Optional[EvaluateDTO] = None, engine: AlertEn
 
 @router.get("/alerts", response_model=Page[SystemAlertDTO], tags=["Alertas por Regra"])
 async def search_alerts(
+    request: Request,
     status: Optional[list[SystemAlertStatus]] = Query(None), category: Optional[list[AlertCategory]] = Query(None),
     level: Optional[list[AlertLevel]] = Query(None), patient_id: Optional[uuid.UUID] = None,
     rule_code: Optional[str] = None, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
     engine: AlertEngineUseCase = Depends(get_engine),
 ):
+    allowed = getattr(request.state, "care_alert_categories", None)
+    if allowed is not None:  # Farmácia: só alertas de estoque e de medicação
+        category = [c for c in (category or [AlertCategory(v) for v in allowed]) if c.value in allowed] \
+            or [AlertCategory(v) for v in allowed]
     page = await engine.search(AlertFilters(statuses=status or [], categories=category or [], levels=level or [],
-                                            patient_id=patient_id, rule_code=rule_code, limit=limit, offset=offset))
+                                            patient_id=patient_id, rule_code=rule_code, limit=limit, offset=offset,
+                                            patient_ids=care_patient_ids(request)))
     return Page(items=[_alert_dto(a) for a in page.items], total=page.total, limit=limit, offset=offset)
 
 

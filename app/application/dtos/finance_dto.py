@@ -123,4 +123,4 @@ class FinanceSummaryDTO(BaseModel):
     received_by_method: list[AmountByLabel]
     invoiced_by_payer: list[AmountByLabel]  # convênios x particular, pela cobertura de cada fatura
     monthly: list[MonthlyFinanceDTO]  # últimos 6 meses até o fim do período
-    disclaimer: str = "Valores fictícios para demonstração."
+    disclaimer: str = "Valores em reais (R$), conforme a tabela de preços do sistema."

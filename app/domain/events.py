@@ -58,6 +58,10 @@ class EventType(Enum):
     ACCOUNT_REJECTED = "CADASTRO_RECUSADO"
     PASSWORD_RESET_REQUESTED = "RECUPERACAO_SOLICITADA"
     PASSWORD_RESET_COMPLETED = "SENHA_REDEFINIDA"
+    # Escopo do próprio paciente. Só a rota (modelo, sem identificadores) e o motivo; nunca nome, CPF
+    # ou conteúdo clínico.
+    ACCESS_DENIED = "ACESSO_NEGADO"
+    MEDICAL_RECORD_VIEWED = "PRONTUARIO_CONSULTADO"
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,9 @@ from app.application.interfaces.conversation_repository import ConversationRepos
 from app.domain.entities.assistant import (
     ChatMessage, ContextFact, Conversation, ConversationStatus, MessageRole,
 )
-from app.infrastructure.persistence.models.assistant_model import ConversationMessageModel, ConversationModel
+from app.infrastructure.persistence.models.assistant_model import (
+    ConversationMessageModel, ConversationModel, ConversationOwnerModel,
+)
 
 
 class SQLAlchemyConversationRepository(ConversationRepository):
@@ -40,8 +42,11 @@ class SQLAlchemyConversationRepository(ConversationRepository):
         model = await self.session.get(ConversationModel, conversation_id)
         return self._to_domain(model, with_messages=True) if model else None
 
-    async def search(self, patient_id, status, limit, offset):
+    async def search(self, patient_id, status, limit, offset, owner_id=None):
         conditions = []
+        if owner_id is not None:  # só as conversas do usuário (as sem dono ficam de fora)
+            conditions.append(ConversationModel.id.in_(
+                select(ConversationOwnerModel.conversation_id).where(ConversationOwnerModel.user_id == owner_id)))
         if patient_id:
             conditions.append(ConversationModel.patient_id == patient_id)
         if status:

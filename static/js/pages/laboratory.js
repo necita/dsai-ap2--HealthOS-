@@ -129,8 +129,7 @@ function handle(key, id) {
         return ask(`Resultados — ${exam.exam_name}`, type.analytes.map(a => `
             <label class="text-sm text-slate-600 block">${escapeHtml(a.name)} <span class="text-slate-500">(${escapeHtml(a.unit)} · ref. ${escapeHtml(a.reference)})</span>
                 <input data-analyte="${escapeHtml(a.code)}" type="number" step="any" required class="w-full p-2 border rounded-lg mt-1"></label>`).join('') +
-            '<label class="text-sm text-slate-600 block">Observações<input id="a-notes" maxlength="2000" class="w-full p-2 border rounded-lg mt-1"></label>' +
-            '<p class="text-xs text-amber-700">Valores fictícios para demonstração.</p>',
+            '<label class="text-sm text-slate-600 block">Observações<input id="a-notes" maxlength="2000" class="w-full p-2 border rounded-lg mt-1"></label>',
             () => post(id, 'results', {
                 values: Object.fromEntries([...document.querySelectorAll('#action-fields [data-analyte]')]
                     .map(input => [input.dataset.analyte, Number(input.value)])),

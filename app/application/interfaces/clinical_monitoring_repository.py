@@ -35,6 +35,7 @@ class VitalSignsRepository(ABC):
 @dataclass
 class ExamRequestFilters:
     patient_id: Optional[uuid.UUID] = None
+    patient_ids: Optional[frozenset] = None  # escopo assistencial: só estes pacientes
     statuses: list[ExamStatus] = field(default_factory=list)
     exam_type_id: Optional[uuid.UUID] = None
     requested_by: Optional[uuid.UUID] = None

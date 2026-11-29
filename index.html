@@ -6,6 +6,7 @@
     <title>HealthOS | Portal Hospitalar</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/js/core/theme.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/app.css">
 </head>
@@ -183,7 +184,7 @@
         <div id="grid-psychology" class="hidden space-y-6">
             <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3" role="note">
                 <i class="fas fa-user-shield" aria-hidden="true"></i>
-                Registro didático: em um sistema real o prontuário psicológico tem acesso restrito; aqui todos os dados são fictícios e visíveis a qualquer perfil.
+                Registro de psicologia: acesso restrito aos profissionais com vínculo assistencial com o paciente.
             </p>
             <section class="glass-card rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4" aria-labelledby="ps-context-title">
                 <h2 id="ps-context-title" class="sm:col-span-2 text-lg font-bold text-slate-800">Atendimento psicológico</h2>
@@ -232,7 +233,7 @@
                 <section class="glass-card rounded-2xl p-5" aria-labelledby="ps-condition-title">
                     <h2 id="ps-condition-title" class="font-bold text-slate-800 mb-3">Registrar queixa ou condição</h2>
                     <form id="form-ps-condition" class="space-y-3">
-                        <label class="text-sm text-slate-600 block">Descrição<input id="ps-condition-name" required minlength="3" maxlength="200" placeholder="Ex.: ansiedade (fictícia)" class="w-full p-2 border rounded-lg mt-1"></label>
+                        <label class="text-sm text-slate-600 block">Descrição<input id="ps-condition-name" required minlength="3" maxlength="200" placeholder="Ex.: ansiedade" class="w-full p-2 border rounded-lg mt-1"></label>
                         <label class="text-sm text-slate-600 block">Início (opcional)<input id="ps-condition-onset" type="date" class="w-full p-2 border rounded-lg mt-1"></label>
                         <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-700">Registrar</button>
                     </form>

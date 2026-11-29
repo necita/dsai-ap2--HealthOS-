@@ -6,6 +6,7 @@
     <title>HealthOS | Financeiro</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/js/core/theme.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/app.css">
 </head>
@@ -15,7 +16,7 @@
     <header class="max-w-7xl mx-auto px-4 sm:px-6 py-10 flex flex-wrap items-end justify-between gap-4">
         <div>
             <h1 class="text-3xl font-extrabold text-slate-900 mb-2">Financeiro</h1>
-            <p class="text-slate-600">Faturas, pagamentos e faturamento de atendimentos. Valores fictícios.</p>
+            <p class="text-slate-600">Faturas, pagamentos e faturamento de atendimentos.</p>
         </div>
         <form id="form-period" class="flex flex-wrap items-end gap-2">
             <label class="text-sm text-slate-600">De<input id="p-start" type="date" required class="block p-2 border rounded-lg"></label>
@@ -65,7 +66,7 @@
 
         <section class="glass-card rounded-2xl p-5">
             <h2 class="font-bold text-slate-800 mb-1">Faturar atendimentos</h2>
-            <p class="text-sm text-slate-500 mb-4">Consultas finalizadas e exames liberados ainda sem fatura, aos preços da tabela fictícia.</p>
+            <p class="text-sm text-slate-500 mb-4">Consultas finalizadas e exames liberados ainda sem fatura, aos preços da tabela do sistema.</p>
             <div class="max-w-md"><input id="bill-patient" type="search" placeholder="Buscar paciente por nome ou CPF" aria-label="Paciente a faturar" class="w-full p-2 border rounded-lg"></div>
             <form id="form-bill" class="hidden mt-4 space-y-4">
                 <div id="unbilled" class="space-y-1"></div>

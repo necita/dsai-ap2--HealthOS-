@@ -24,7 +24,7 @@ function prescriberNotice() {
     const profile = getProfile();
     if (profile.audience !== 'PROFISSIONAL' || !profile.professional_type || profile.professional_type === 'MEDICO') return '';
     return `<p class="text-sm text-amber-800 bg-amber-50 rounded-lg p-2" role="note"><i class="fas fa-circle-info" aria-hidden="true"></i>
-        Seu perfil de demonstração é ${escapeHtml(PROFESSIONAL_TYPES[profile.professional_type] || profile.professional_type)}.
+        Seu perfil é ${escapeHtml(PROFESSIONAL_TYPES[profile.professional_type] || profile.professional_type)}.
         Apenas médicos(as) prescrevem: escolha o(a) prescritor(a) abaixo ou troque o perfil.</p>`;
 }
 

@@ -1,4 +1,4 @@
-// Seletor do profissional responsável por um registro, sugerido pelo perfil de demonstração
+// Seletor do profissional responsável por um registro, sugerido pelo perfil da sessão
 // (R3 da modernização). A sugestão pode ser trocada; não há senha nem bloqueio (ADR-002).
 import { activeProfessionals, groupedProfessionalOptions } from '../core/professionals.js';
 import { escapeHtml } from '../core/dom.js';

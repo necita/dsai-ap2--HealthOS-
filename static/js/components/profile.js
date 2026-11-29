@@ -4,7 +4,8 @@
 // "Para você" (ADR-027). O que cada conta pode ler ou alterar continua decidido só pelo backend.
 import { apiCall, browser } from '../core/api.js';
 import { PROFESSIONAL_TYPES } from '../core/labels.js';
-import { PROFILE_STORAGE_KEY, profileFromSession, roleLabel, storeProfile } from '../core/session.js';
+import { canOpen, pageIdFromPath } from '../core/role-nav.js';
+import { PROFILE_STORAGE_KEY, homeFor, profileFromSession, roleLabel, storeProfile } from '../core/session.js';
 
 export const SECTORS = {
     RECEPCAO: 'Recepção', LABORATORIO: 'Laboratório', FARMACIA: 'Farmácia',
@@ -36,7 +37,14 @@ async function loadSession() {
     try {
         const me = await apiCall('/auth/me');
         if (!me?.user_id || !me?.role) return null;
-        storeProfile(await profileFromSession(me));
+        const profile = await profileFromSession(me);
+        storeProfile(profile);
+        // Tela fora das telas do perfil: vai para a página inicial dele (separação dos perfis).
+        const page = pageIdFromPath(window.location.pathname);
+        if (page && !canOpen(profile, page)) {
+            browser.replace(homeFor(profile));
+            return new Promise(() => {}); // a página não continua montando
+        }
         return me;
     } catch (error) {
         if (error.status === 401) {
@@ -70,14 +78,14 @@ async function refreshBell(button) {
         const badge = button.querySelector('[data-unread]');
         badge.textContent = counts.unread > 99 ? '99+' : String(counts.unread);
         badge.classList.toggle('hidden', counts.unread === 0);
-        button.setAttribute('aria-label', `Notificações: ${counts.unread} não lida(s)`);
+        button.setAttribute('aria-label', `Notificações: ${badge.textContent} não lida(s)`);
     } catch { /* o sino é auxiliar; falhas não bloqueiam a página */ }
 }
 
 function describe(profile) {
     const type = PROFESSIONAL_TYPES[profile.professional_type];
     const role = profile.role ? roleLabel(profile.role) : null;
-    const detail = [type || role, profile.is_demo ? 'demonstração somente leitura' : null].filter(Boolean).join(', ');
+    const detail = type || role || '';
     return `Conectado como ${profile.label}${detail ? ` (${detail})` : ''}`;
 }
 
@@ -90,7 +98,7 @@ export function mountProfileControls(container) {
             <i class="fas fa-user-circle" aria-hidden="true"></i>
             <span class="hidden sm:inline md:hidden xl:inline truncate" data-profile-label aria-hidden="true"></span>
             <span class="sr-only" data-profile-description></span></p>
-        <a href="/app/notificacoes" data-bell class="relative px-2 py-2 rounded-md text-slate-600 hover:bg-slate-100">
+        <a href="/app/notificacoes" data-bell aria-label="Notificações" class="relative px-2 py-2 rounded-md text-slate-600 hover:bg-slate-100${canOpen(getProfile(), 'notificacoes') ? '' : ' hidden'}">
             <i class="fas fa-bell" aria-hidden="true"></i>
             <span data-unread class="hidden absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[10px] font-bold rounded-full px-1.5 leading-4"></span></a>
         <button type="button" data-logout class="px-2 py-2 rounded-md text-xs sm:text-sm text-slate-700 hover:bg-slate-100 flex items-center gap-1">
@@ -104,7 +112,10 @@ export function mountProfileControls(container) {
         label.textContent = profile.label;
         description.textContent = describe(profile);
         wrapper.querySelector('[data-profile]').title = describe(profile);
-        refreshBell(bell);
+        // Perfil sem caixa de notificações (ex.: administrador do sistema): sem sino e sem chamada.
+        const hasInbox = canOpen(profile, 'notificacoes');
+        bell.classList.toggle('hidden', !hasInbox);
+        if (hasInbox) refreshBell(bell);
     };
     const exit = wrapper.querySelector('[data-logout]');
     exit.addEventListener('click', async () => {

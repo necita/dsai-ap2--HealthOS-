@@ -5,6 +5,7 @@ import { escapeHtml, formatDate, formatDateTime, renderEmpty, showResult, whileB
 import { CONDITION_STATUS, EVOLUTION_STATUS, ROUTES, badge, statusBadge } from '../core/labels.js';
 import { activeProfessionals } from '../core/professionals.js';
 import { getProfile } from '../components/profile.js';
+import { can, ownAgendaFilter } from '../core/session.js';
 
 const $ = id => document.getElementById(id);
 const DAY_STATUSES = ['AGENDADA', 'CONFIRMADA', 'EM_ANDAMENTO', 'FINALIZADA'];
@@ -60,10 +61,14 @@ function bindCareForm(formId, resultId, handler) {
 /** Seletor de profissionais de um tipo, já escolhido pelo perfil quando ele é desse tipo. */
 async function fillTypedSelect(select) {
     try {
-        const professionals = (await activeProfessionals()).filter(p => p.professional_type === select.dataset.careType);
+        let professionals = (await activeProfessionals()).filter(p => p.professional_type === select.dataset.careType);
+        const profile = getProfile();
+        // Sem autorização explícita (agenda:all), só a própria agenda e a própria autoria.
+        if (!can(profile, 'agenda:all') && profile.audience === 'PROFISSIONAL') {
+            professionals = professionals.filter(p => p.id === profile.recipient_id);
+        }
         select.innerHTML = '<option value="">Selecione</option>' + professionals.map(p =>
             `<option value="${escapeHtml(p.id)}">${escapeHtml(p.full_name)}${p.specialty_name ? ` — ${escapeHtml(p.specialty_name)}` : ''}</option>`).join('');
-        const profile = getProfile();
         if (profile.audience === 'PROFISSIONAL' && professionals.some(p => p.id === profile.recipient_id)) select.value = profile.recipient_id;
     } catch {
         select.innerHTML = '<option value="">Lista indisponível</option>';
@@ -76,7 +81,8 @@ async function loadNursingDay() {
     const list = $('n-day');
     try {
         const today = localDate();
-        const page = await apiCall(`/appointments?${query({ date_from: today, date_to: today, limit: 200 }, { status: DAY_STATUSES })}`);
+        const page = await apiCall(`/appointments?${query({ date_from: today, date_to: today, limit: 200, ...ownAgendaFilter(getProfile()) },
+                                                        { status: DAY_STATUSES })}`);
         const items = [...page.items].sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
         if (!items.length) return renderEmpty(list, 'Nenhuma consulta hoje.');
         list.innerHTML = items.map(a => `<li class="py-2 flex flex-wrap justify-between items-center gap-2">

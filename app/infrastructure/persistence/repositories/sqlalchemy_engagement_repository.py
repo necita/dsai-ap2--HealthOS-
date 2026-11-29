@@ -181,6 +181,8 @@ class SQLAlchemySystemAlertRepository(SystemAlertRepository):
                 conditions.append(column.in_([v.value for v in values]))
         if filters.patient_id:
             conditions.append(SystemAlertModel.patient_id == filters.patient_id)
+        if filters.patient_ids is not None:
+            conditions.append(SystemAlertModel.patient_id.in_(list(filters.patient_ids)))
         if filters.rule_code:
             conditions.append(SystemAlertModel.rule_code == filters.rule_code)
         total = await self.session.scalar(select(func.count()).select_from(SystemAlertModel).where(*conditions))

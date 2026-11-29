@@ -3,6 +3,8 @@
 import { apiCall } from '../core/api.js';
 import { escapeHtml, formatDateTime } from '../core/dom.js';
 import { statusBadge } from '../core/labels.js';
+import { getProfile } from '../components/profile.js';
+import { ownAgendaFilter } from '../core/session.js';
 
 const DAY_STATUSES = ['AGENDADA', 'CONFIRMADA', 'EM_ANDAMENTO', 'FINALIZADA'];
 const OPEN_ALERTS = ['ATIVO', 'RECONHECIDO'];
@@ -27,10 +29,12 @@ const levelFlag = level => level === 'CRITICO'
 export async function renderNursingBoard(board, { card, tile }) {
     const today = localDate();
     const [appointments, alerts, prescriptions, inbox] = await Promise.all([
-        apiCall(`/appointments?${query({ date_from: today, date_to: today, limit: 200 }, { status: DAY_STATUSES })}`),
+        apiCall(`/appointments?${query({ date_from: today, date_to: today, limit: 200, ...ownAgendaFilter(getProfile()) },
+                                       { status: DAY_STATUSES })}`),
         apiCall(`/alerts?${query({ rule_code: 'SINAL_VITAL_CRITICO', limit: LIST_LIMIT }, { status: OPEN_ALERTS })}`),
         apiCall(`/prescriptions?${query({ limit: LIST_LIMIT }, { status: ACTIVE_PRESCRIPTIONS })}`),
-        apiCall('/inbox/counts?audience=SETOR&sector=ENFERMAGEM'),
+        // Caixa do setor de enfermagem: só de quem é do setor (o ADMIN vê o painel sem ela).
+        getProfile().role === 'ENFERMAGEM' ? apiCall('/inbox/counts?audience=SETOR&sector=ENFERMAGEM') : null,
     ]);
     const day = [...appointments.items].sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
 
@@ -39,7 +43,7 @@ export async function renderNursingBoard(board, { card, tile }) {
             ${tile('Consultas hoje', String(appointments.total))}
             ${tile('Sinais vitais críticos', String(alerts.total), 'alertas em aberto')}
             ${tile('Prescrições ativas', String(prescriptions.total))}
-            ${tile('Avisos não lidos', String(inbox.unread), '<a href="/app/notificacoes" class="text-blue-700 hover:underline">ver notificações</a>')}
+            ${inbox ? tile('Avisos não lidos', String(inbox.unread), '<a href="/app/notificacoes" class="text-blue-700 hover:underline">ver notificações</a>') : ''}
         </div>
         ${card(`Pacientes do dia <span class="text-sm font-normal text-slate-500">(${day.length})</span>`, day.length ? `<ul class="divide-y">${day.map(a => `
             <li class="py-2 flex flex-wrap justify-between items-center gap-2 text-sm">

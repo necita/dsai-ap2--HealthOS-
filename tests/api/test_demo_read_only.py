@@ -22,7 +22,7 @@ API = "/api/v1"
 LOGIN = ("POST", f"{API}/auth/login")
 LOGOUT = ("POST", f"{API}/auth/logout")
 ZERO = "00000000-0000-0000-0000-000000000000"
-REAL_ROLES = sorted(name for name in ROLES if name != "TESTE_INTEGRAL")
+REAL_ROLES = sorted(name for name in ROLES if not name.startswith("TESTE_"))  # perfis só de testes ficam fora
 _cpf = itertools.count(1)
 
 

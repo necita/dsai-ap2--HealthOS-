@@ -80,12 +80,13 @@ test("erros do cadastro por campo", () => {
 
 // ---------------------------------------------------------------- tela de login
 
-test("tela de login tem Criar conta e Esqueci minha senha", () => {
+test("tela de login: só e-mail, senha e Entrar; recuperação oculta até o servidor confirmar o e-mail", () => {
+    // Decisão de 2026-11-27: sem cadastro público na tela de login.
     const doc = page("/login", "login.html");
-    assert.equal(doc.getElementById("link-signup").getAttribute("href"), "/cadastro");
-    assert.equal(doc.getElementById("link-signup").textContent.trim(), "Criar conta");
+    assert.equal(doc.getElementById("link-signup"), null);
+    assert.equal(doc.querySelectorAll('a[href="/cadastro"]').length, 0);
     assert.equal(doc.getElementById("link-forgot").getAttribute("href"), "/recuperar-senha");
-    assert.equal(doc.getElementById("link-forgot").textContent.trim(), "Esqueci minha senha");
+    assert.equal(doc.getElementById("forgot-area").hidden, true);
 });
 
 // ---------------------------------------------------------------- cadastro

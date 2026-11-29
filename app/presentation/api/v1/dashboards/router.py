@@ -37,7 +37,7 @@ Dashboards = Depends(get_dashboards)
 
 
 @router.get("/patients/{patient_id}/health-score", response_model=HealthScoreDTO,
-            summary="Health Score: indicador demonstrativo de acompanhamento (não é diagnóstico)")
+            summary="Health Score: indicador de acompanhamento (não é diagnóstico)")
 async def health_score(patient_id: uuid.UUID, use_case: DashboardUseCase = Dashboards):
     return await use_case.health_score(patient_id)
 

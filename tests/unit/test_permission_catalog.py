@@ -12,7 +12,8 @@ def test_the_eight_production_roles_exist_with_valid_link_rules():
     assert set(production) == PRODUCTION_ROLES
     for role in production.values():
         assert role.link_rule in LINK_RULES and role.permissions <= PERMISSIONS.keys()
-        assert role.permissions != frozenset(PERMISSIONS), f"{role.code} não pode ter todas as permissões"
+        if role.code != ADMIN_ROLE:  # só o ADMIN tem todas as permissões (decisão de 2026-11-27)
+            assert role.permissions != frozenset(PERMISSIONS), f"{role.code} não pode ter todas as permissões"
     # Só o perfil dos testes usa a regra "any"; ele não existe fora de tests/conftest.py.
     assert all(ROLES[c].link_rule != "any" for c in PRODUCTION_ROLES)
 
@@ -28,11 +29,10 @@ def test_health_professional_does_not_inherit_doctor_permissions():
     assert ROLES["PROFISSIONAL_SAUDE"].professional_types == {"PSICOLOGO", "NUTRICIONISTA", "FISIOTERAPEUTA"}
 
 
-def test_system_admin_has_no_clinical_permission():
-    clinical = {p for p in PERMISSIONS if p.split(":")[0] in {
-        "patient", "patient_profile", "record", "allergy", "diagnosis", "procedure", "evolution", "vitals", "exam",
-        "prescription", "dispensation", "ai", "summary", "finance", "search"}}
-    assert not ROLES[ADMIN_ROLE].permissions & clinical
+def test_admin_is_the_only_role_with_full_access():
+    assert ROLES[ADMIN_ROLE].permissions == frozenset(PERMISSIONS) and ROLES[ADMIN_ROLE].clinical
+    for code in PRODUCTION_ROLES - {ADMIN_ROLE}:
+        assert ROLES[code].permissions < frozenset(PERMISSIONS), code
     # Só o administrador administra contas e perfis.
     for code in PRODUCTION_ROLES - {ADMIN_ROLE}:
         assert not ROLES[code].permissions & {"user:write", "role:assign", "system:admin"}, code
@@ -47,9 +47,11 @@ def test_system_admin_has_no_clinical_permission():
     ("notification:send", {"ADMINISTRATIVO"}),
 ])
 def test_added_permission_codes_belong_to_the_documented_roles(code, holders):
-    assert {c for c in PRODUCTION_ROLES if code in ROLES[c].permissions} == holders
+    # O ADMIN tem todas as permissões; a lista documenta os demais perfis.
+    assert {c for c in PRODUCTION_ROLES - {ADMIN_ROLE} if code in ROLES[c].permissions} == holders
 
 
 @pytest.mark.parametrize("role", sorted(PRODUCTION_ROLES))
 def test_only_clinical_roles_are_marked_clinical(role):
-    assert ROLES[role].clinical is (role in {"MEDICO", "PROFISSIONAL_SAUDE", "ENFERMAGEM", "LABORATORIO", "FARMACIA"})
+    assert ROLES[role].clinical is (role in {"MEDICO", "PROFISSIONAL_SAUDE", "ENFERMAGEM", "LABORATORIO", "FARMACIA",
+                                             ADMIN_ROLE})

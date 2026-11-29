@@ -24,7 +24,7 @@ from app.domain.entities.user import User
 from app.domain.events import DomainEvent, EventType
 from app.infrastructure.events import build_publisher
 from app.infrastructure.persistence.models.auth_model import (
-    AccountRequestModel, AuthLoginAttemptModel, AuthSessionModel, UserAccessProfileModel,
+    AccountRequestModel, AuthLoginAttemptModel, AuthSessionModel, AuthTrustedDeviceModel, UserAccessProfileModel,
 )
 from app.infrastructure.persistence.models.patient_model import PatientModel
 from app.infrastructure.persistence.models.professional_model import ProfessionalModel
@@ -41,6 +41,10 @@ SESSION_COOKIE = "hos_session"
 ATTEMPT_WINDOW = timedelta(minutes=15)
 MAX_FAILURES_PER_ACCOUNT = 5
 MAX_FAILURES_PER_IP = 20
+# Dispositivo conhecido: o bloqueio por conta não vale nele, mas ele tem limite próprio de falhas.
+MAX_FAILURES_PER_DEVICE = 5
+DEVICE_COOKIE = "hos_device"
+DEVICE_LIFETIME = timedelta(days=30)
 TOUCH_INTERVAL = timedelta(seconds=60)
 GENERIC_LOGIN_ERROR = "E-mail ou senha inválidos."
 PENDING_APPROVAL_MESSAGE = "Cadastro aguardando aprovação de um administrador."
@@ -63,15 +67,14 @@ def keyed_digest(value: str) -> str:
 
 
 def ip_limit_enabled() -> bool:
-    """Limite de tentativas por IP: desligado em produção.
+    """Limite de tentativas por IP.
 
-    Atrás do Render a conexão chega de um endereço interno do balanceador, e o Render não documenta
-    os endereços do balanceador nem garante o X-Forwarded-For (ele acrescenta ao que o cliente
-    enviou). Sem um IP de cliente comprovado, um limite por IP faria todos os visitantes dividirem
-    o mesmo contador ou deixaria o cliente escolher o próprio IP. Em produção vale só o limite
-    por conta (MAX_FAILURES_PER_ACCOUNT); ver README, "Proxy e limite de tentativas".
+    Fora de produção, sempre. Em produção, só com TRUSTED_PROXY_COUNT > 0 (o IP do cliente vem do fim
+    do X-Forwarded-For, que o proxy confiável acrescenta): sem isso a conexão chega do balanceador e
+    todos os visitantes dividiriam o mesmo contador. Em qualquer caso valem o limite por conta e o
+    do dispositivo conhecido; ver README, "Proxy e limite de tentativas".
     """
-    return settings.ENVIRONMENT != "production"
+    return settings.ENVIRONMENT != "production" or settings.TRUSTED_PROXY_COUNT > 0
 
 
 def normalize_email(email: str) -> str:
@@ -142,25 +145,50 @@ class AuthService(_Base):
                 column == digest, AuthLoginAttemptModel.succeeded.is_(False),
                 AuthLoginAttemptModel.attempted_at >= now - ATTEMPT_WINDOW)) or 0
 
-    async def login(self, email: str, password: str, ip: str, user_agent: Optional[str]) -> tuple[str, AccessContext]:
+    async def _trusted_device(self, token: Optional[str], user: Optional[UserModel], now: datetime):
+        if not token or user is None or len(token) > 200:
+            return None
+        return await self.session.scalar(select(AuthTrustedDeviceModel).where(
+            AuthTrustedDeviceModel.token_hash == token_digest(token), AuthTrustedDeviceModel.user_id == user.id,
+            AuthTrustedDeviceModel.expires_at > now))
+
+    async def login(self, email: str, password: str, ip: str, user_agent: Optional[str],
+                    device_token: Optional[str] = None) -> tuple[str, AccessContext]:
+        """Entra e cria a sessão. Limites: por conta (5 falhas em 15 min), por IP quando há IP de cliente
+        confiável (20) e, no navegador onde a conta já entrou (dispositivo conhecido), só o limite do
+        próprio dispositivo (5): quem tenta adivinhar a senha não bloqueia o usuário legítimo ali.
+        A mensagem é a mesma exista ou não o e-mail. `self.new_device_token` traz o token do cookie
+        do dispositivo quando um novo é emitido."""
         now = self.clock()
+        self.new_device_token = None
         email = normalize_email(email)
         email_hash, ip_hash = keyed_digest("email:" + email), keyed_digest("ip:" + (ip or "?"))
         failure_entity = uuid.uuid5(uuid.NAMESPACE_URL, f"healthos/login/{email_hash}")
 
-        blocked_account = await self._recent_failures(AuthLoginAttemptModel.email_hash, email_hash, now) \
-            >= MAX_FAILURES_PER_ACCOUNT
-        blocked_ip = ip_limit_enabled() and \
-            await self._recent_failures(AuthLoginAttemptModel.ip_hash, ip_hash, now) >= MAX_FAILURES_PER_IP
-        if blocked_account or blocked_ip:
+        user = await self.session.scalar(select(UserModel).where(func.lower(UserModel.email) == email))
+        device = await self._trusted_device(device_token, user, now)
+        origin_hash = keyed_digest(f"device:{device.id}") if device else ip_hash
+        if device:
+            blocked_account = blocked_ip = False
+            blocked_device = await self.session.scalar(
+                select(func.count()).select_from(AuthLoginAttemptModel).where(
+                    AuthLoginAttemptModel.email_hash == email_hash, AuthLoginAttemptModel.ip_hash == origin_hash,
+                    AuthLoginAttemptModel.succeeded.is_(False),
+                    AuthLoginAttemptModel.attempted_at >= now - ATTEMPT_WINDOW)) >= MAX_FAILURES_PER_DEVICE
+        else:
+            blocked_device = False
+            blocked_account = await self._recent_failures(AuthLoginAttemptModel.email_hash, email_hash, now) \
+                >= MAX_FAILURES_PER_ACCOUNT
+            blocked_ip = ip_limit_enabled() and \
+                await self._recent_failures(AuthLoginAttemptModel.ip_hash, ip_hash, now) >= MAX_FAILURES_PER_IP
+        if blocked_account or blocked_ip or blocked_device:
             burn_verification_time(password)
             await self._publish(EventType.LOGIN_BLOCKED, failure_entity,
                                 "Login bloqueado temporariamente por excesso de tentativas.",
-                                {"por_conta": blocked_account, "por_ip": blocked_ip})
+                                {"por_conta": blocked_account, "por_ip": blocked_ip, "por_dispositivo": blocked_device})
             await self.session.commit()
             raise AuthError(429, "Muitas tentativas. Aguarde alguns minutos e tente novamente.")
 
-        user = await self.session.scalar(select(UserModel).where(func.lower(UserModel.email) == email))
         password_ok = False
         if user is None:
             burn_verification_time(password)
@@ -169,7 +197,7 @@ class AuthService(_Base):
             password_ok = verify_password(password, user.password_hash)
             valid = password_ok and bool(user.is_active)
 
-        self.session.add(AuthLoginAttemptModel(email_hash=email_hash, ip_hash=ip_hash, succeeded=valid,
+        self.session.add(AuthLoginAttemptModel(email_hash=email_hash, ip_hash=origin_hash, succeeded=valid,
                                                attempted_at=now))
         if not valid:
             await self._publish(EventType.LOGIN_FAILED, user.id if user else failure_entity,
@@ -193,6 +221,12 @@ class AuthService(_Base):
             absolute_expires_at=now + timedelta(hours=settings.SESSION_ABSOLUTE_HOURS),
             user_agent=(user_agent or "")[:200] or None)
         self.session.add(model)
+        if device:
+            device.last_used_at = now
+        else:
+            self.new_device_token = secrets.token_urlsafe(32)
+            self.session.add(AuthTrustedDeviceModel(user_id=user.id, token_hash=token_digest(self.new_device_token),
+                                                    created_at=now, last_used_at=now, expires_at=now + DEVICE_LIFETIME))
         await self.session.flush()
         context = await self._build_context(user, model.id)
         current_actor.set(context)
@@ -233,7 +267,7 @@ class AuthService(_Base):
 
     async def change_password(self, context: AccessContext, current: str, new: str) -> None:
         if context.is_demo:
-            raise AuthError(403, "Contas de demonstração não trocam a senha.")
+            raise AuthError(403, "Esta conta é provisionada pelo ambiente: a senha é definida na configuração do servidor.")
         user = await self.session.get(UserModel, context.user_id)
         if user is None or not verify_password(current, user.password_hash):
             raise AuthError(400, "Senha atual incorreta.")
@@ -373,7 +407,7 @@ class AccountService(_Base):
         user = await self._get(user_id)
         profile = await self._profile(user_id)
         if profile is not None and profile.is_demo:
-            raise AuthError(403, "Contas de demonstração não têm o perfil alterado nem são promovidas.")
+            raise AuthError(403, "Contas provisionadas pelo ambiente não têm o perfil alterado nem são promovidas.")
         current = await self._role_of(user_id)
         _require_admin_authority(actor, role, current)
         if current == ADMIN_ROLE and role != ADMIN_ROLE and user.is_active and await self._active_admins() <= 1:

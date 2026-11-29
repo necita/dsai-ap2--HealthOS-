@@ -162,10 +162,10 @@ def test_metrics_and_status_details_are_admin_only(anonymous, client_as, admin_c
     assert anonymous.get("/health").json() == {"status": "ok"}
 
 
-async def test_startup_refuses_patient_scope_without_phase_2(monkeypatch):
-    monkeypatch.setattr(main.settings, "PATIENT_SCOPE_ENFORCED", True)
-    with pytest.raises(RuntimeError, match="Fase 2"):
-        await main.initialize_database()
+def test_production_does_not_depend_on_demo_settings():
+    """Adequação para produção: escopos sempre ativos, sem a variável da antiga Fase 2."""
+    assert not hasattr(main.settings, "PATIENT_SCOPE_ENFORCED")
+    assert main.settings.DEMO_READ_ONLY is False
 
 
 def test_documentation_follows_the_environment():

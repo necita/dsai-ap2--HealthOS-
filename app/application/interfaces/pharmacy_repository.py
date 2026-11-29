@@ -36,6 +36,7 @@ class MovementFilters:
 @dataclass
 class PrescriptionFilters:
     patient_id: Optional[uuid.UUID] = None
+    patient_ids: Optional[frozenset] = None  # escopo assistencial: só estes pacientes
     prescriber_id: Optional[uuid.UUID] = None
     statuses: list[PrescriptionStatus] = field(default_factory=list)
     date_from: Optional[datetime] = None

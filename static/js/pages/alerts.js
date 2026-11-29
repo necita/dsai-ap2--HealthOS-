@@ -88,7 +88,7 @@ async function init() {
     $('rules').innerHTML = rules.map(r => `<li><strong>${escapeHtml(r.code)}</strong> · ${escapeHtml(CATEGORIES[r.category])}
         → ${escapeHtml(r.sector)}<br><span class="text-slate-600">${escapeHtml(r.description)}</span></li>`).join('');
 
-    $('evaluate').addEventListener('click', async () => {
+    $('evaluate')?.addEventListener('click', async () => {
         try {
             const report = await apiCall('/alerts/evaluate', 'POST');
             toast(`Avaliação concluída: ${report.opened} novo(s), ${report.auto_resolved} resolvido(s) automaticamente.`, 'success');

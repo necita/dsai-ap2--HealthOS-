@@ -20,7 +20,7 @@ from config.settings import settings
 
 RESERVED_TEST_DOMAINS = frozenset({"example.com", "example.org", "example.net"})
 RESERVED_TEST_SUFFIXES = (".example", ".test")
-SENDER = {"email": "nao-responda@healthos.example", "name": "HealthOS AP2 (demonstração)"}
+SENDER = {"email": "nao-responda@healthos.example", "name": "HealthOS"}
 MAILTRAP_SANDBOX_URL = "https://sandbox.api.mailtrap.io/api/send/{inbox_id}"
 TIMEOUT_SECONDS = 10
 

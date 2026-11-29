@@ -95,7 +95,7 @@ def test_cancel_and_not_found(client):
 def test_summary_over_http(client):
     summary = client.get(f"{API}/billing/summary").json()
     assert {"invoiced", "received", "receivable", "overdue", "monthly"} <= summary.keys()
-    assert len(summary["monthly"]) == 6 and "fictícios" in summary["disclaimer"]
+    assert len(summary["monthly"]) == 6 and "R$" in summary["disclaimer"]
     assert client.get(f"{API}/billing/summary", params={"start": "2026-10-05", "end": "2026-10-01"}).status_code == 400
 
 

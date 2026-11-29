@@ -67,7 +67,7 @@ class SystemAlertDTO(BaseModel):
 
 
 class AcknowledgeDTO(BaseModel):
-    by: str = Field(..., min_length=3, max_length=120, description="Nome de quem reconhece (perfil de demonstração)")
+    by: str = Field(..., min_length=3, max_length=120, description="Nome de quem reconhece")
 
 
 class ResolveDTO(BaseModel):

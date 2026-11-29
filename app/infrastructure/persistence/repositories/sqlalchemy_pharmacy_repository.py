@@ -224,6 +224,8 @@ class SQLAlchemyPharmacyRepository(PharmacyRepository):
         conditions = []
         if filters.patient_id:
             conditions.append(PrescriptionModel.patient_id == filters.patient_id)
+        if filters.patient_ids is not None:
+            conditions.append(PrescriptionModel.patient_id.in_(list(filters.patient_ids)))
         if filters.prescriber_id:
             conditions.append(PrescriptionModel.prescriber_id == filters.prescriber_id)
         if filters.statuses:

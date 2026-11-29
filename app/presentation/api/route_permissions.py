@@ -4,10 +4,10 @@ Toda rota de `/api/v1` precisa estar aqui. Rota ausente devolve 403 em execuçã
 `tests/unit/test_route_permissions.py` falha. A chave é (método, caminho do router). A geração de
 relatórios tem uma regra por relatório (`REPORT_RULES`), escolhida pelo `report_key` da URL.
 
-- `clinical`: conteúdo clínico. Com PATIENT_SCOPE_ENFORCED desligada (Fase 1), só contas de
-  demonstração de perfis clínicos acessam (SPEC, "Restrições de publicação").
-- `patient_data`: dados de pacientes além dos do próprio usuário. Sem o escopo por paciente da
-  Fase 2, o perfil Paciente não acessa.
+- `clinical`: conteúdo clínico, só para perfis de saúde, sempre dentro do escopo assistencial e de
+  função (care_scope.py).
+- `patient_data`: dados de pacientes. O Paciente acessa só os próprios, pela lista fechada
+  `PATIENT_SELF_ROUTES` (patient_scope.py); os demais perfis seguem care_scope.py.
 - `author`: campo do corpo que identifica o autor; precisa ser o profissional (ou usuário) da
   sessão (RS-13).
 """
@@ -165,7 +165,7 @@ ROUTE_RULES: dict[tuple[str, str], RouteRule] = {
     ("POST", f"{V}/admin/alerts/"): _c("alert:write"),
     ("GET", f"{V}/admin/alerts/patient/{{patient_id}}/active"): _c("alert:read"),
     ("GET", f"{V}/alerts"): _c("alert:read"),
-    ("GET", f"{V}/alerts/rules"): _r(AUTHENTICATED),
+    ("GET", f"{V}/alerts/rules"): _r("alert:read"),
     ("GET", f"{V}/alerts/summary"): _r("alert:read"),
     ("POST", f"{V}/alerts/evaluate"): _c("alert:write"),
     ("POST", f"{V}/alerts/{{alert_id}}/acknowledge"): _c("alert:write"),
@@ -178,13 +178,14 @@ ROUTE_RULES: dict[tuple[str, str], RouteRule] = {
     ("GET", f"{V}/notifications/me"): _r("inbox:read"),
     ("POST", f"{V}/notifications/send"): _p("notification:send"),
     ("PATCH", f"{V}/notifications/{{notification_id}}/read"): _p("notification:send"),
-    # Auditoria: o administrador do sistema consulta (matriz da SPEC). O resumo e os dados dos
+    # Auditoria: só o administrador do sistema tem audit:read (menor privilégio, SPEC 2026-11-27 de
+    # separação dos perfis). O resumo e os dados dos
     # eventos ligados a pacientes só aparecem para quem acessa conteúdo clínico (ver audit_redaction).
     ("GET", f"{V}/audit-events"): _p("audit:read"),
     ("GET", f"{V}/audit-events/counts"): _r("audit:read"),
     # Painéis
     ("GET", f"{V}/dashboards/admin"): _r("report:read"),
-    ("GET", f"{V}/dashboards/pharmacy"): _r("stock:read"),
+    ("GET", f"{V}/dashboards/pharmacy"): _r("stock:write"),
     ("GET", f"{V}/dashboards/patient/{{patient_id}}"): _c("record:read"),
     ("GET", f"{V}/dashboards/professional/{{professional_id}}"): _c("dashboard:read"),
     # Assistente de IA
@@ -215,10 +216,54 @@ ROUTE_RULES: dict[tuple[str, str], RouteRule] = {
     ("GET", f"{V}/billing/patients/{{patient_id}}/summary"): _p("finance:read"),
     ("GET", f"{V}/billing/patients/{{patient_id}}/unbilled"): _p("finance:read"),
     # Relatórios e busca
-    ("GET", f"{V}/reports"): _r("report:read"),
+    # Catálogo: cada perfil recebe só os relatórios que pode gerar (filtrado no endpoint).
+    ("GET", f"{V}/reports"): _r(AUTHENTICATED),
     # Substituída pela regra do relatório pedido (REPORT_RULES); fica aqui para a cobertura do catálogo.
     ("GET", f"{V}/reports/{{report_key}}"): _r("report:read"),
     ("GET", f"{V}/search"): _p("search:use"),
+}
+
+
+# Escopo do próprio paciente (SPEC de autenticação, adendo de 2026-11-27; CA-AC-13 para o perfil
+# Paciente). Lista FECHADA de leituras que o papel PACIENTE pode fazer sobre os próprios dados, com
+# PATIENT_SCOPE_ENFORCED ainda desligada. O paciente vem sempre da sessão (`patient_id` do perfil de
+# acesso); o que o cliente envia só é aceito se for igual a ele:
+# - "path": o `{patient_id}` da URL;
+# - "query": o `?patient_id=` (obrigatório, uma única vez);
+# - ("resource", tipo): o recurso pedido pelo identificador, conferido no banco antes da resposta.
+# Fora desta lista (evoluções, histórico clínico, linha do tempo, alertas, IA, buscas, agendamento e
+# toda escrita), o Paciente recebe 403.
+PATIENT_SELF_ROUTES: dict[tuple[str, str], object] = {
+    # Dados cadastrais
+    ("GET", f"{V}/admin/patients/{{patient_id}}"): "path",
+    # Prontuário autorizado: resumo, alergias, condições, diagnósticos, procedimentos, sinais vitais,
+    # exames liberados e medicações
+    ("GET", f"{V}/patients/{{patient_id}}/record"): "path",
+    ("GET", f"{V}/patients/{{patient_id}}/allergies"): "path",
+    ("GET", f"{V}/patients/{{patient_id}}/conditions"): "path",
+    ("GET", f"{V}/patients/{{patient_id}}/diagnoses"): "path",
+    ("GET", f"{V}/patients/{{patient_id}}/procedures"): "path",
+    ("GET", f"{V}/patients/{{patient_id}}/vital-signs"): "path",
+    ("GET", f"{V}/patients/{{patient_id}}/vital-signs/summary"): "path",
+    ("GET", f"{V}/patients/{{patient_id}}/health-score"): "path",
+    ("GET", f"{V}/patients/{{patient_id}}/medications"): "path",
+    ("GET", f"{V}/patients/{{patient_id}}/exams/analytes/{{analyte_code}}/history"): "path",
+    ("GET", f"{V}/dashboards/patient/{{patient_id}}"): "path",
+    # Consultas e agendamentos
+    ("GET", f"{V}/clinical/patients/{{patient_id}}/appointments"): "path",
+    ("GET", f"{V}/appointments"): "query",
+    ("GET", f"{V}/appointments/{{appointment_id}}"): ("resource", "appointment"),
+    # Exames (resultados só dos liberados; ver patient_scope.for_viewer)
+    ("GET", f"{V}/exam-requests"): "query",
+    ("GET", f"{V}/exam-requests/{{request_id}}"): ("resource", "exam_request"),
+    # Prescrições e dispensações
+    ("GET", f"{V}/prescriptions"): "query",
+    ("GET", f"{V}/prescriptions/{{prescription_id}}"): ("resource", "prescription"),
+    ("GET", f"{V}/dispensations"): "query",
+    # Financeiro: só o resumo e as faturas do próprio paciente
+    ("GET", f"{V}/billing/patients/{{patient_id}}/summary"): "path",
+    ("GET", f"{V}/billing/invoices"): "query",
+    ("GET", f"{V}/billing/invoices/{{invoice_id}}"): ("resource", "invoice"),
 }
 
 
@@ -233,7 +278,7 @@ REPORT_RULES: dict[str, RouteRule] = {
     # Nome do paciente com valores: só o financeiro (Administrativo).
     "faturas": _p("finance:read"),
     # Sem dados de pacientes.
-    "estoque": _r("report:read"),
+    "estoque": _r("report:stock"),
     # Mesma regra e mesma omissão de /audit-events.
     "auditoria": _p("audit:read"),
 }

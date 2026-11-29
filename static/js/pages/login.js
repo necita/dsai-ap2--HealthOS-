@@ -10,6 +10,12 @@ const error = document.getElementById('login-error');
 const submit = document.getElementById('login-submit');
 const next = safeNext(new URLSearchParams(window.location.search).get('next'));
 
+// Recuperação de senha só aparece quando o envio de e-mail está configurado no servidor.
+fetch('/api/v1/auth/features', { credentials: 'same-origin' })
+    .then(response => (response.ok ? response.json() : null))
+    .then(features => { if (features?.password_reset_enabled) document.getElementById('forgot-area').hidden = false; })
+    .catch(() => { /* sem resposta: o link continua oculto */ });
+
 async function enter(me) {
     const profile = await profileFromSession(me);
     storeProfile(profile);

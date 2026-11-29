@@ -115,6 +115,7 @@ class DashboardUseCase:
         return PatientDashboardDTO(
             patient_id=patient_id, patient_name=patient.full_name, age=age_on(patient.birth_date, now.date()),
             health_score=await self.health_score(patient_id), upcoming_appointments=upcoming.items,
+            upcoming_appointments_total=upcoming.total,
             medications_in_use=await self.d.prescriptions.patient_medications(patient_id, ItemStatus.IN_USE),
             recent_exams=exams.items, vitals=(await self.d.vitals.summary(patient_id)).metrics,
             open_alerts=[_alert_dto(a) for a in alerts], unread_notifications=unread.get(InboxStatus.UNREAD, 0))

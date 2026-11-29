@@ -12,7 +12,7 @@ import uuid
 from app.domain.exceptions.common import BusinessRuleViolation, InvalidTransitionError
 
 AI_DISCLAIMER = ("As informações apresentadas são educacionais e não substituem avaliação profissional. "
-                 "Dados fictícios; nenhum diagnóstico é emitido.")
+                 "Nenhum diagnóstico é emitido.")
 MAX_MESSAGE_LENGTH = 2000
 
 
@@ -43,7 +43,7 @@ class PatientContext:
         return [f for f in self.facts if f.category == category]
 
     def as_text(self) -> str:
-        lines = [f"Paciente fictício: {self.first_name}, {self.age} anos."]
+        lines = [f"Paciente: {self.first_name}, {self.age} anos."]
         lines += [f"- [{f.category}] {f.text}" for f in self.facts]
         return "\n".join(lines)
 

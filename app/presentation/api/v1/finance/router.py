@@ -78,7 +78,7 @@ async def invoice_services(patient_id: uuid.UUID, request: InvoiceFromServicesDT
     return await finance.invoice_services(patient_id, request)
 
 
-@router.get("/prices", response_model=list[ServicePriceDTO], summary="Tabela de preços fictícia")
+@router.get("/prices", response_model=list[ServicePriceDTO], summary="Tabela de preços")
 async def price_table(finance: FinanceUseCase = Finance):
     return await finance.prices()
 

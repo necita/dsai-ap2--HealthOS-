@@ -1,4 +1,4 @@
-// Trilha de auditoria didática: filtros por tipo e período, paginação.
+// Trilha de auditoria: filtros por tipo e período, paginação.
 import { apiCall } from '../core/api.js';
 import { escapeHtml, formatDateTime, toast } from '../core/dom.js';
 import { renderNav, renderDemoBanner } from '../core/layout.js';

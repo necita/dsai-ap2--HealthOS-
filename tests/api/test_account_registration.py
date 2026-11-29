@@ -186,13 +186,17 @@ def test_default_is_disabled():
     assert Settings.model_fields["MAIL_PROVIDER"].default == "disabled"
 
 
-def test_signup_only_in_the_authorized_demo_environment():
-    """Produção: cadastro ligado exige DEMO_READ_ONLY=true; o e-mail só pode ser o sandbox ou nenhum."""
+def test_production_configuration_rules():
+    """Produção: sem modo de demonstração e sem dados criados no startup; o cadastro público é uma
+    decisão independente (desligado por padrão); o e-mail só pode ser o sandbox ou nenhum."""
     base = dict(SECRET_KEY="k" * 8 + uuid.uuid4().hex * 2, ALLOWED_ORIGINS="https://healthos-ap2.example",
-                COOKIE_SECURE="true", PUBLIC_SIGNUP_ENABLED=True, DEMO_READ_ONLY=True, MAIL_PROVIDER="disabled")
+                COOKIE_SECURE="true", PUBLIC_SIGNUP_ENABLED=False, DEMO_READ_ONLY=False, SEED_DEMO_DATA=False,
+                MAIL_PROVIDER="disabled")
     ok = lambda **c: production_config_problems(SimpleNamespace(**{**base, **c}), None)
     assert ok() == []
-    assert any("PUBLIC_SIGNUP_ENABLED" in p for p in ok(DEMO_READ_ONLY=False))
+    assert ok(PUBLIC_SIGNUP_ENABLED=True) == []
+    assert any("DEMO_READ_ONLY" in p for p in ok(DEMO_READ_ONLY=True))
+    assert any("SEED_DEMO_DATA" in p for p in ok(SEED_DEMO_DATA=True))
     assert any("memory" in p for p in ok(MAIL_PROVIDER="memory"))
     assert any("MAILTRAP" in p for p in ok(MAIL_PROVIDER="mailtrap_sandbox"))
     assert any("MAILTRAP" in p for p in ok(MAIL_PROVIDER="mailtrap_sandbox", MAILTRAP_API_TOKEN="x",
@@ -352,4 +356,4 @@ def test_render_blueprint_keeps_signup_and_mail_disabled_and_no_credentials():
     assert value("MAIL_PROVIDER").group(2) == "disabled"
     for secret in ("MAILTRAP_API_TOKEN", "MAILTRAP_INBOX_ID"):
         assert value(secret).group(1) == "sync: false"
-    assert value("DEMO_READ_ONLY").group(2) == "true"
+    assert value("DEMO_READ_ONLY").group(2) == "false"  # produção sem modo de demonstração

@@ -85,8 +85,8 @@ class AssistantUseCase:
         return _conversation_dto(await self.conversations.save(conversation))
 
     async def conversations_page(self, patient_id: Optional[uuid.UUID], status: Optional[ConversationStatus],
-                                 limit: int, offset: int) -> Page[ConversationDTO]:
-        items, total = await self.conversations.search(patient_id, status, limit, offset)
+                                 limit: int, offset: int, owner_id: Optional[uuid.UUID] = None) -> Page[ConversationDTO]:
+        items, total = await self.conversations.search(patient_id, status, limit, offset, owner_id)
         return Page(items=[_conversation_dto(c) for c in items], total=total, limit=limit, offset=offset)
 
     async def get_conversation(self, conversation_id: uuid.UUID) -> ConversationDTO:

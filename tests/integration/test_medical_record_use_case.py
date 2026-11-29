@@ -91,7 +91,7 @@ async def test_record_summary_consolidates_everything(ctx):
     assert [a.id for a in record.active_allergies] == [penicillin.id]
     assert len(record.active_conditions) == 1
     assert len(record.upcoming_appointments) == 1 and record.last_appointment is None
-    assert "não substituem avaliação profissional" in record.disclaimer
+    assert "não substituem a avaliação do profissional responsável" in record.disclaimer
 
 
 async def test_duplicate_active_allergy_is_rejected_but_resolved_one_can_return(ctx):

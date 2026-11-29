@@ -6,6 +6,7 @@
     <title>HealthOS | Consultas</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/js/core/theme.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/app.css">
 </head>
@@ -17,7 +18,7 @@
             <h1 class="text-3xl font-extrabold text-slate-900 mb-2">Consultas</h1>
             <p class="text-slate-600">Agenda dos profissionais, agendamento e acompanhamento do ciclo de cada consulta.</p>
         </div>
-        <button id="btn-new" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-700">
+        <button id="btn-new" data-requires="appointment:write" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-700">
             <i class="fas fa-plus"></i> Nova consulta
         </button>
     </header>

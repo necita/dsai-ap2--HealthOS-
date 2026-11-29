@@ -173,10 +173,14 @@ async def test_demo_accounts_need_the_environment_password(session):
     report = await ensure_demo_accounts(session, "Demo-Integracao-2026", "Admin-Integracao-2026")
     await session.commit()
     # Sem profissionais e pacientes fictícios no banco, as contas que exigem vínculo não são criadas.
+    # A Farmácia também exige o farmacêutico: antes ela era criada sem vínculo e não conseguia dispensar
+    # (provável origem da divergência observada na produção).
     assert report["MEDICO"] == report["PROFISSIONAL_SAUDE"] == report["ENFERMAGEM"] == report["PACIENTE"] == "sem vínculo"
-    assert report["LABORATORIO"] == report["ADMINISTRATIVO"] == report["FARMACIA"] == report["ADMIN_SISTEMA"] == "criada"
+    assert report["FARMACIA"] == "sem vínculo"
+    assert report["LABORATORIO"] == report["ADMINISTRATIVO"] == report["ADMIN_SISTEMA"] == "criada"
 
-    for kind, registry in (("MEDICO", "CRM-DEMO 1"), ("PSICOLOGO", "CRP-DEMO 1"), ("ENFERMEIRO", "COREN-DEMO 1")):
+    for kind, registry in (("MEDICO", "CRM-DEMO 1"), ("PSICOLOGO", "CRP-DEMO 1"), ("ENFERMEIRO", "COREN-DEMO 1"),
+                           ("FARMACEUTICO", "CRF-DEMO 1")):
         session.add(ProfessionalModel(full_name=f"Prof {kind}", professional_type=kind, registry_number=registry,
                                       status="ATIVO"))
     session.add(PatientModel(full_name="Paciente Demo", birth_date=datetime(1980, 1, 1).date(), cpf="52998224725",
@@ -184,7 +188,7 @@ async def test_demo_accounts_need_the_environment_password(session):
     await session.flush()
     report = await ensure_demo_accounts(session, "Demo-Integracao-2026", "Admin-Integracao-2026")
     await session.commit()
-    assert report["MEDICO"] == report["PROFISSIONAL_SAUDE"] == report["PACIENTE"] == "criada"
+    assert report["MEDICO"] == report["PROFISSIONAL_SAUDE"] == report["PACIENTE"] == report["FARMACIA"] == "criada"
     assert report["ADMIN_SISTEMA"] == "existente"  # idempotente
 
     _, context = await AuthService(session).login("profissional.demo@healthos.example", "Demo-Integracao-2026",

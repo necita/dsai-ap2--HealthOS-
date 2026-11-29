@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HealthOS | Usuários e acessos</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/js/core/theme.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-slate-50 min-h-screen">
+    <nav id="app-nav" class="bg-white border-b border-slate-200 px-6 py-4 sticky top-0 z-50 h-[73px]"></nav>
+
+    <header class="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-extrabold text-slate-900 mb-2">Usuários e acessos</h1>
+            <p class="text-slate-600">Contas individuais, perfis, vínculos e situação de cada acesso.</p>
+        </div>
+        <button id="btn-new" data-requires="user:write" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-700">
+            <i class="fas fa-user-plus" aria-hidden="true"></i> Novo usuário</button>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 pb-20 space-y-6">
+
+        <section class="glass-card rounded-2xl p-5" aria-labelledby="users-title">
+            <div class="flex flex-wrap items-end justify-between gap-3 mb-3">
+                <h2 id="users-title" class="font-bold text-slate-800">Contas</h2>
+                <label class="text-sm text-slate-600">Perfil
+                    <select id="f-role" class="block p-2 border rounded-lg mt-1"></select></label>
+            </div>
+            <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Contas (tabela)">
+                <table class="w-full text-sm">
+                    <thead><tr class="text-left text-slate-500 border-b">
+                        <th class="py-2 pr-3 font-medium">Nome</th><th class="py-2 pr-3 font-medium">E-mail</th>
+                        <th class="py-2 pr-3 font-medium">Perfil</th><th class="py-2 pr-3 font-medium">Vínculo</th>
+                        <th class="py-2 pr-3 font-medium">Situação</th><th class="py-2 pr-3 font-medium">Ações</th>
+                    </tr></thead>
+                    <tbody id="users" aria-live="polite"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <div id="modal-role" class="modal" role="dialog" aria-modal="true" aria-labelledby="role-title">
+        <div class="bg-white rounded-3xl w-full max-w-md p-8 relative">
+            <button data-close-modal="modal-role" aria-label="Fechar" class="absolute top-4 right-4 text-slate-500 hover:text-slate-600"><i class="fas fa-times"></i></button>
+            <h3 id="role-title" class="text-2xl font-bold text-slate-800 mb-1">Perfil e vínculo</h3>
+            <p id="role-user" class="text-sm text-slate-600 mb-4"></p>
+            <form id="form-role" class="space-y-3">
+                <label class="text-sm text-slate-600 block">Perfil<select id="r-role" required class="w-full p-2 border rounded-lg mt-1"></select></label>
+                <div data-link="professional"><label class="text-sm text-slate-600 block">Profissional<select id="r-professional" class="w-full p-2 border rounded-lg mt-1"></select></label></div>
+                <div data-link="sector"><label class="text-sm text-slate-600 block">Setor<select id="r-sector" class="w-full p-2 border rounded-lg mt-1"></select></label></div>
+                <div data-link="patient"><label class="text-sm text-slate-600 block">Código do cadastro do paciente
+                    <input id="r-patient" class="w-full p-2 border rounded-lg mt-1" autocomplete="off" placeholder="Informado pelo setor administrativo"></label></div>
+                <p id="role-feedback" class="hidden text-sm p-2 rounded-lg" role="alert"></p>
+                <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700">Salvar</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="modal-new" class="modal" role="dialog" aria-modal="true" aria-labelledby="new-title">
+        <div class="bg-white rounded-3xl w-full max-w-md p-8 relative">
+            <button data-close-modal="modal-new" aria-label="Fechar" class="absolute top-4 right-4 text-slate-500 hover:text-slate-600"><i class="fas fa-times"></i></button>
+            <h3 id="new-title" class="text-2xl font-bold text-slate-800 mb-4">Novo usuário</h3>
+            <form id="form-new" class="space-y-3">
+                <label class="text-sm text-slate-600 block">Nome completo<input id="n-name" required minlength="3" maxlength="255" class="w-full p-2 border rounded-lg mt-1"></label>
+                <label class="text-sm text-slate-600 block">E-mail<input id="n-email" type="email" required maxlength="255" autocomplete="off" class="w-full p-2 border rounded-lg mt-1"></label>
+                <label class="text-sm text-slate-600 block">CPF<input id="n-cpf" required inputmode="numeric" maxlength="14" autocomplete="off" class="w-full p-2 border rounded-lg mt-1"></label>
+                <label class="text-sm text-slate-600 block">Senha inicial<input id="n-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" class="w-full p-2 border rounded-lg mt-1"></label>
+                <label class="text-sm text-slate-600 block">Perfil<select id="n-role" required class="w-full p-2 border rounded-lg mt-1"></select></label>
+                <div data-link="professional"><label class="text-sm text-slate-600 block">Profissional<select id="n-professional" class="w-full p-2 border rounded-lg mt-1"></select></label></div>
+                <div data-link="sector"><label class="text-sm text-slate-600 block">Setor<select id="n-sector" class="w-full p-2 border rounded-lg mt-1"></select></label></div>
+                <div data-link="patient"><label class="text-sm text-slate-600 block">Código do cadastro do paciente
+                    <input id="n-patient" class="w-full p-2 border rounded-lg mt-1" autocomplete="off"></label></div>
+                <p id="new-feedback" class="hidden text-sm p-2 rounded-lg" role="alert"></p>
+                <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700">Criar conta</button>
+            </form>
+        </div>
+    </div>
+
+    <script type="module" src="/static/js/pages/users.js"></script>
+</body>
+</html>

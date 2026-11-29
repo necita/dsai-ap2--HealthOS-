@@ -4,6 +4,8 @@ import {
     closeModal, enableModalDismiss, escapeHtml, formatDateTime, openModal, renderEmpty, renderLoading, showResult, toast,
 } from '../core/dom.js';
 import { renderNav, renderDemoBanner } from '../core/layout.js';
+import { getProfile } from '../components/profile.js';
+import { can } from '../core/session.js';
 import {
     APPOINTMENT_STATUS, APPOINTMENT_TYPES, TRANSITION_ACTIONS, WEEKDAYS, fillSelect, statusBadge,
 } from '../core/labels.js';
@@ -209,7 +211,7 @@ function handleAction(path, id) {
             reason => runAction(id, 'cancel', { reason }));
     }
     if (path === 'complete') {
-        return askText('Finalizar atendimento', 'Notas do atendimento (opcional, fictícias)', false,
+        return askText('Finalizar atendimento', 'Notas do atendimento (opcional)', false,
             notes => runAction(id, 'complete', notes ? { notes } : null));
     }
     runAction(id, path);
@@ -241,7 +243,7 @@ async function setupNewForm(professionals) {
     $('n-professional').addEventListener('change', refreshNewSlots);
     $('n-date').addEventListener('change', refreshNewSlots);
 
-    $('btn-new').addEventListener('click', async () => {
+    $('btn-new')?.addEventListener('click', async () => {
         if ($('f-professional').value) $('n-professional').value = $('f-professional').value;
         openModal('modal-new');
         refreshNewSlots();
@@ -274,8 +276,21 @@ async function init() {
 
     fillSelect($('f-status'), APPOINTMENT_STATUS, 'Todas');
     const page = await apiCall('/professionals?limit=100&status=ATIVO');
-    const professionals = Object.fromEntries(page.items.map(p => [p.id, `${p.full_name}${p.specialty_name ? ` — ${p.specialty_name}` : ''}`]));
-    fillSelect($('f-professional'), professionals, 'Todos os profissionais');
+    let professionals = Object.fromEntries(page.items.map(p => [p.id, `${p.full_name}${p.specialty_name ? ` — ${p.specialty_name}` : ''}`]));
+    // Separação dos perfis (2026-11-27): sem autorização explícita (agenda:all), cada profissional vê e
+    // marca só a própria agenda; a lista de profissionais do filtro fica só com ele.
+    const profile = getProfile();
+    if (!can(profile, 'agenda:all')) {
+        const own = profile.audience === 'PROFISSIONAL' ? profile.recipient_id : null;
+        professionals = own && professionals[own] ? { [own]: professionals[own] } : {};
+    }
+    const ownAgendaOnly = !can(profile, 'agenda:all');
+    fillSelect($('f-professional'), professionals, ownAgendaOnly ? 'Minha agenda' : 'Todos os profissionais');
+    if (ownAgendaOnly) {
+        const [own] = Object.keys(professionals);
+        if (own) $('f-professional').value = own;
+        $('f-professional').disabled = true;
+    }
     await setupNewForm(professionals);
 
     $('filters').addEventListener('change', () => { state.offset = 0; reload(); });

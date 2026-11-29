@@ -11,7 +11,7 @@ def test_dashboards_respond_over_http(client):
     assert [c["key"] for c in score["components"]] == ["consultas", "exames", "medicamentos", "monitoramento",
                                                        "acompanhamento"]
     assert score["components"][0]["applicable"] is False  # sem consultas: não aplicável, não zero
-    assert "demonstrativo" in score["disclaimer"]
+    assert "Não é diagnóstico" in score["disclaimer"] and "fictíc" not in score["disclaimer"]
 
     board = client.get(f"{API}/dashboards/patient/{patient['id']}").json()
     assert board["patient_name"] == "Paciente Painel (fictício)" and board["health_score"]["score"] == score["score"]

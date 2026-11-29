@@ -45,7 +45,7 @@ def test_vital_signs_over_http(client, patient):
     assert client.get(f"{API}/patients/{pid}/vital-signs").json()["total"] == 2
 
     summary = client.get(f"{API}/patients/{pid}/vital-signs/summary").json()
-    assert summary["records"] == 2 and "educacionais" in summary["disclaimer"]
+    assert summary["records"] == 2 and "profissional responsável" in summary["disclaimer"]
     assert {m["metric"] for m in summary["metrics"]} >= {"bmi", "temperature", "oxygen_saturation"}
 
 

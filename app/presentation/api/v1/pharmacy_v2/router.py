@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Literal, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dtos.common import Page
@@ -21,6 +21,7 @@ from app.application.use_cases.pharmacy_stock_use_case import PharmacyStockUseCa
 from app.application.use_cases.prescription_use_case import PrescriptionUseCase
 from app.domain.entities.pharmacy import ItemStatus, MovementType, PrescriptionStatus
 from app.infrastructure.persistence.database import get_db
+from app.presentation.api.care_scope import care_patient_ids
 from app.presentation.api.dependencies import get_events
 from app.infrastructure.persistence.repositories.sqlalchemy_appointment_repository import SQLAlchemyAppointmentRepository
 from app.infrastructure.persistence.repositories.sqlalchemy_medical_record_repository import (
@@ -125,12 +126,14 @@ async def prescribe(request: PrescriptionCreateDTO, use_case: PrescriptionUseCas
 
 
 @router.get("/prescriptions", response_model=Page[PrescriptionDTO], tags=[TAG_RX])
-async def search_prescriptions(patient_id: Optional[uuid.UUID] = None, prescriber_id: Optional[uuid.UUID] = None,
+async def search_prescriptions(request: Request, patient_id: Optional[uuid.UUID] = None,
+                               prescriber_id: Optional[uuid.UUID] = None,
                                status_: Optional[list[PrescriptionStatus]] = Query(None, alias="status"),
                                limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
                                use_case: PrescriptionUseCase = Prescriptions):
     return await use_case.search(PrescriptionFilters(patient_id=patient_id, prescriber_id=prescriber_id,
-                                                     statuses=status_ or [], limit=limit, offset=offset))
+                                                     statuses=status_ or [], limit=limit, offset=offset,
+                                                     patient_ids=care_patient_ids(request)))
 
 
 @router.get("/prescriptions/{prescription_id}", response_model=PrescriptionDTO, tags=[TAG_RX])

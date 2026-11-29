@@ -1,35 +1,59 @@
-// Telas sugeridas por perfil de demonstração (menu "Para você").
-// É orientação de uso, não controle de acesso: todas as telas continuam abertas (ADR-002, ADR-027).
+// Telas de cada perfil (SPEC/2026-11-27-separacao-dos-perfis.md). Lista FECHADA por papel da sessão:
+// o menu mostra só estas telas e uma tela fora da lista leva à página inicial do perfil. É a camada
+// visual; quem decide o acesso continua sendo o backend (ADR-031, care_scope.py, patient_scope.py).
 
-const GENERIC_PROFESSIONAL = ['painel', 'prontuario', 'consultas', 'alertas'];
-
-export const PROFILE_PAGES = {
-    MEDICO: ['painel', 'prontuario', 'consultas', 'laboratorio', 'alertas', 'assistente'],
-    ENFERMEIRO: ['portal', 'painel', 'prontuario', 'consultas', 'alertas', 'laboratorio'],
-    FARMACEUTICO: ['painel', 'farmacia', 'prontuario', 'alertas'],
-    PSICOLOGO: ['portal', 'consultas', 'prontuario', 'painel', 'alertas'],
-    NUTRICIONISTA: GENERIC_PROFESSIONAL,
-    FISIOTERAPEUTA: GENERIC_PROFESSIONAL,
-    OUTRO: GENERIC_PROFESSIONAL,
-    'SETOR:FARMACIA': ['painel', 'farmacia', 'prontuario', 'alertas'],
-    'SETOR:ENFERMAGEM': ['portal', 'painel', 'prontuario', 'consultas', 'alertas', 'laboratorio'],
-    'SETOR:LABORATORIO': ['laboratorio', 'painel', 'alertas'],
-    'SETOR:RECEPCAO': ['consultas', 'busca', 'profissionais'],
-    'SETOR:COORDENACAO_CLINICA': ['painel', 'alertas', 'profissionais', 'relatorios', 'auditoria'],
-    'SETOR:ADMINISTRACAO': ['painel', 'financeiro', 'relatorios', 'profissionais', 'auditoria', 'status'],
-    PACIENTE: ['painel', 'notificacoes', 'assistente'],
+export const ROLE_PAGES = {
+    PACIENTE: ['painel', 'notificacoes', 'profissionais'],
+    MEDICO: ['painel', 'portal', 'prontuario', 'consultas', 'laboratorio', 'alertas', 'assistente', 'busca',
+             'notificacoes', 'profissionais'],
+    PROFISSIONAL_SAUDE: ['painel', 'prontuario', 'consultas', 'alertas', 'assistente', 'notificacoes', 'profissionais'],
+    ENFERMAGEM: ['portal', 'painel', 'prontuario', 'consultas', 'laboratorio', 'alertas', 'assistente', 'notificacoes',
+                 'profissionais'],
+    LABORATORIO: ['laboratorio', 'notificacoes'],
+    FARMACIA: ['painel', 'farmacia', 'alertas', 'relatorios', 'notificacoes'],
+    ADMINISTRATIVO: ['painel', 'consultas', 'financeiro', 'relatorios', 'busca', 'profissionais', 'notificacoes'],
+    // ADMIN: acesso total (o portal é a tela de atendimento dos profissionais; não tem caixa de setor).
+    ADMIN_SISTEMA: ['painel', 'usuarios', 'prontuario', 'consultas', 'laboratorio', 'farmacia', 'financeiro',
+                    'relatorios', 'alertas', 'assistente', 'busca', 'auditoria', 'profissionais', 'status'],
 };
 
-/** Ids das páginas sugeridas para o perfil (perfis antigos sem tipo recebem a sugestão genérica). */
+/** Telas do perfil, na ordem do menu; a primeira é a página inicial. Perfil sem papel: nenhuma. */
 export function pagesForProfile(profile) {
-    if (profile?.audience === 'PACIENTE') return PROFILE_PAGES.PACIENTE;
-    if (profile?.audience === 'PROFISSIONAL') return PROFILE_PAGES[profile.professional_type] || GENERIC_PROFESSIONAL;
-    return PROFILE_PAGES[`SETOR:${profile?.sector}`] || PROFILE_PAGES['SETOR:ADMINISTRACAO'];
+    const pages = ROLE_PAGES[profile?.role] || [];
+    // Psicologia tem visão própria no portal; os demais profissionais de saúde não usam o portal.
+    if (profile?.role === 'PROFISSIONAL_SAUDE' && profile.professional_type === 'PSICOLOGO') return ['portal', ...pages];
+    return pages;
 }
 
-/** Visão inicial do Painel para o perfil de demonstração. */
+export function canOpen(profile, pageId) {
+    return pagesForProfile(profile).includes(pageId);
+}
+
+/** Id da tela a partir do caminho: "/" é o portal; "/app/<id>" é a tela; o resto não é tela do menu. */
+export function pageIdFromPath(pathname) {
+    if (pathname === '/' || pathname === '/index.html') return 'portal';
+    const match = /^\/app\/([a-z]+)\/?$/.exec(pathname);
+    return match ? match[1] : null;
+}
+
+/** Visão do Painel do perfil. 'laboratory' não é uma visão: o Painel leva à fila do laboratório. */
 export function dashboardViewFor(profile) {
+    const byRole = {
+        PACIENTE: 'patient', LABORATORIO: 'laboratory', MEDICO: 'professional', PROFISSIONAL_SAUDE: 'professional',
+        ENFERMAGEM: 'nursing', FARMACIA: 'pharmacy', ADMINISTRATIVO: 'admin', ADMIN_SISTEMA: 'admin',
+    }[profile?.role];
+    if (byRole) return byRole;
+    // Perfil sem papel (guardado por versões anteriores): pelo público e setor.
     if (profile?.audience === 'PACIENTE') return 'patient';
+    if (profile?.sector === 'LABORATORIO') return 'laboratory';
     if (profile?.audience === 'PROFISSIONAL') return profile.professional_type === 'ENFERMEIRO' ? 'nursing' : 'professional';
     return { FARMACIA: 'pharmacy', ENFERMAGEM: 'nursing' }[profile?.sector] || 'admin';
+}
+
+/** Visão do portal ("/") do perfil, ou null quando o perfil não usa o portal. */
+export function portalViewFor(profile) {
+    if (!canOpen(profile, 'portal')) return null;
+    if (profile.role === 'ENFERMAGEM') return 'nursing';
+    if (profile.role === 'PROFISSIONAL_SAUDE') return 'psychology';
+    return 'doctor';
 }

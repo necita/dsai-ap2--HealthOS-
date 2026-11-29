@@ -18,7 +18,7 @@ from app.domain.exceptions.common import BusinessRuleViolation, EntityNotFoundEr
 MAX_ROWS = 5000
 MAX_PERIOD_DAYS = 366
 DEFAULT_PERIOD_DAYS = 30
-DISCLAIMER = "Relatório gerado a partir de dados fictícios do HealthOS (ambiente didático)."
+DISCLAIMER = "Relatório gerado pelo HealthOS."
 
 
 @dataclass

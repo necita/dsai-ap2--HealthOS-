@@ -2,7 +2,7 @@ from enum import Enum
 from typing import Optional, TypeVar
 import uuid
 
-from sqlalchemy import desc, func, or_, select, update
+from sqlalchemy import case, desc, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.interfaces.medical_record_repository import (
@@ -53,10 +53,14 @@ class SQLAlchemyPatientDirectoryRepository(PatientDirectoryRepository):
                 clauses.append(PatientModel.cpf.like(f"%{digits}%"))
             conditions.append(or_(*clauses))
 
+        if search.only_ids is not None:
+            conditions.append(PatientModel.id.in_(list(search.only_ids)))
         total = await self.session.scalar(select(func.count()).select_from(PatientModel).where(*conditions))
-        order = desc(PatientModel.created_at) if search.order_by == "recent" else PatientModel.full_name
+        order = [desc(PatientModel.created_at) if search.order_by == "recent" else PatientModel.full_name]
+        if search.priority_ids:  # vinculados primeiro, mantendo a ordem pedida dentro de cada grupo
+            order.insert(0, case((PatientModel.id.in_(list(search.priority_ids)), 0), else_=1))
         result = await self.session.scalars(
-            select(PatientModel).where(*conditions).order_by(order).limit(search.limit).offset(search.offset))
+            select(PatientModel).where(*conditions).order_by(*order).limit(search.limit).offset(search.offset))
         return [self._legacy._map_to_domain(m) for m in result], total
 
     async def get(self, patient_id: uuid.UUID) -> Optional[Patient]:

@@ -1,41 +1,207 @@
-/* Estilos compartilhados pelas páginas do HealthOS (complementam o Tailwind). */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+/* Identidade visual "azul médico" do HealthOS (SPEC/2026-11-27-identidade-visual-azul-medico.md).
+   Complementa o Tailwind; as escalas de cor das classes vêm de /static/js/core/theme.js. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-body { font-family: 'Inter', sans-serif; }
-
-.glass-card {
-    background: rgba(255, 255, 255, 0.9);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(226, 232, 240, 0.8);
+:root {
+    /* Paleta oficial */
+    --hos-primary: #1479B8;        /* azul médico */
+    --hos-primary-strong: #10629A;
+    --hos-primary-soft: #EEF6FC;
+    --hos-health: #16A085;         /* verde saúde */
+    --hos-health-strong: #11806A;
+    --hos-health-soft: #E8F8F4;
+    --hos-white: #FFFFFF;
+    --hos-deep: #183B56;           /* azul profundo */
+    --hos-surface: #F3F7FA;        /* fundo suave */
+    --hos-text: #263746;           /* texto principal */
+    --hos-text-muted: #5A6E80;
+    --hos-border: #E1EAF0;         /* bordas */
+    --hos-border-strong: #A9BBCB;  /* bordas de campos */
+    /* Estados (sempre com ícone + texto, nunca só a cor) */
+    --hos-success: #0E6B59; --hos-success-soft: #E8F8F4;
+    --hos-warning: #8A5300; --hos-warning-soft: #FFF4DC;
+    --hos-danger: #B42318;  --hos-danger-soft: #FDECEA;
+    --hos-info: #10629A;    --hos-info-soft: #EEF6FC;
+    --hos-radius: 0.75rem;
+    --hos-shadow: 0 1px 2px rgba(24, 59, 86, 0.05), 0 2px 8px rgba(24, 59, 86, 0.05);
+    --hos-sidebar-width: 16.5rem;
+    --hos-topbar-height: 4rem;
 }
 
+html { scroll-padding-top: calc(var(--hos-topbar-height) + 0.5rem); }
+/* O atributo hidden vence classes de exibição do Tailwind (flex, grid...). */
+[hidden] { display: none !important; }
+body {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    background-color: var(--hos-surface);
+    color: var(--hos-text);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* ------------------------------------------------------------- estrutura
+   Menu lateral fixo a partir de 1024px; abaixo disso, gaveta aberta pelo botão do cabeçalho. */
+.hos-skip {
+    position: absolute; left: 0.75rem; top: -3rem; z-index: 300;
+    background: var(--hos-deep); color: #fff; padding: 0.5rem 0.875rem; border-radius: 0.5rem; font-size: 0.875rem;
+}
+.hos-skip:focus { top: 0.75rem; }
+
+.hos-sidebar {
+    position: fixed; inset: 0 auto 0 0; z-index: 70; width: var(--hos-sidebar-width); max-width: 85vw;
+    display: flex; flex-direction: column; background: var(--hos-deep); color: #D5E2EC;
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform 0.2s ease, visibility 0.2s;
+}
+.hos-sidebar[data-open="true"] { transform: none; visibility: visible; box-shadow: 0 0 32px rgba(15, 37, 55, 0.35); }
+.hos-sidebar-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex: none;
+    height: var(--hos-topbar-height); padding: 0 0.75rem 0 1.25rem; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.hos-sidebar-body { flex: 1; overflow-y: auto; padding: 0.75rem 0.75rem 1.25rem; }
+.hos-sidebar-foot { flex: none; padding: 0.875rem 1.25rem; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 0.75rem; line-height: 1.4; color: #A9BED0; }
+.hos-sidebar-close { display: inline-flex; color: #D5E2EC; padding: 0.5rem 0.625rem; border-radius: 0.5rem; }
+.hos-sidebar-close:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+.hos-nav-link {
+    display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.5rem;
+    font-size: 0.875rem; font-weight: 500; color: #D5E2EC; position: relative;
+}
+.hos-nav-link i { width: 1rem; text-align: center; color: #8FB3CF; }
+.hos-nav-link:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.hos-nav-link:hover i { color: #fff; }
+.hos-nav-link[aria-current="page"] { background: var(--hos-primary); color: #fff; font-weight: 600; }
+.hos-nav-link[aria-current="page"] i { color: #fff; }
+.hos-nav-link[aria-current="page"]::before {
+    content: ''; position: absolute; left: -0.75rem; top: 0.375rem; bottom: 0.375rem; width: 3px;
+    border-radius: 0 3px 3px 0; background: var(--hos-health);
+}
+.hos-nav-section { margin-top: 1rem; }
+.hos-nav-section-toggle {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+    padding: 0.375rem 0.75rem; border-radius: 0.5rem; color: #A9BED0;
+    font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.hos-nav-section-toggle:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+.hos-nav-section-toggle .fa-chevron-down { transition: transform 0.15s; }
+.hos-nav-section-toggle[aria-expanded="false"] .fa-chevron-down { transform: rotate(-90deg); }
+.hos-nav-hint { padding: 0.125rem 0.75rem 0.5rem; font-size: 0.75rem; line-height: 1.4; color: #A9BED0; }
+.hos-sidebar a:focus-visible, .hos-sidebar button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.hos-sidebar input:not([type="checkbox"]) { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.25); color: #fff; }
+.hos-sidebar input::placeholder { color: #A9BED0; }
+
+.hos-backdrop { position: fixed; inset: 0; z-index: 65; background: rgba(15, 37, 55, 0.5); }
+
+.hos-topbar {
+    position: sticky; top: 0; z-index: 50; height: var(--hos-topbar-height);
+    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    padding: 0 1rem; background: rgba(255, 255, 255, 0.97); border-bottom: 1px solid var(--hos-border);
+}
+.hos-topbar-title { font-size: 0.875rem; font-weight: 600; color: var(--hos-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hos-icon-button { display: inline-flex; align-items: center; justify-content: center; padding: 0.5rem 0.625rem; border-radius: 0.5rem; color: var(--hos-text); }
+.hos-icon-button:hover { background: var(--hos-surface); }
+
+.hos-demo-banner {
+    display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+    padding: 0.5rem 1rem; font-size: 0.75rem; text-align: center;
+    background: var(--hos-info-soft); color: var(--hos-info); border-bottom: 1px solid #D9EBF7;
+}
+
+@media (min-width: 1024px) {
+    .hos-shell { padding-left: var(--hos-sidebar-width); }
+    .hos-sidebar { transform: none; visibility: visible; box-shadow: none; max-width: none; }
+    .hos-sidebar-close, .hos-backdrop, .hos-topbar .hos-mobile-only { display: none !important; }
+    .hos-topbar { padding: 0 1.5rem; }
+}
+
+/* Marca: símbolo (cruz com pulso) + nome. */
+.hos-brand { display: inline-flex; align-items: center; gap: 0.625rem; text-decoration: none; min-width: 0; }
+.hos-brand-mark { width: 2.25rem; height: 2.25rem; flex: none; }
+.hos-brand-text { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; color: var(--hos-deep); }
+.hos-brand-text span { color: var(--hos-primary); }
+.hos-sidebar .hos-brand-text { color: #fff; }
+.hos-sidebar .hos-brand-text span { color: #5CC6AD; }
+
+/* Cabeçalho de cada página. */
+.hos-shell > header { padding-top: 2rem; padding-bottom: 1.5rem; }
+.hos-shell > header h1 { color: var(--hos-deep); font-size: 1.75rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; }
+.hos-shell > header p { color: var(--hos-text-muted); }
+
+/* ----------------------------------------------------------------- cards */
+.glass-card {
+    background: var(--hos-white);
+    border: 1px solid var(--hos-border);
+    box-shadow: var(--hos-shadow);
+}
+button.glass-card:hover, a.glass-card:hover { border-color: var(--hos-primary); box-shadow: 0 4px 16px rgba(20, 121, 184, 0.12); }
+
+/* ---------------------------------------------------------------- modais */
 .modal {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
+    background: rgba(15, 37, 55, 0.55);
+    backdrop-filter: blur(3px);
     z-index: 100;
     align-items: center;
     justify-content: center;
     padding: 1rem;
 }
 .modal.active { display: flex; }
-.modal > div { max-height: calc(100vh - 2rem); overflow-y: auto; }
+.modal > div {
+    max-height: calc(100vh - 2rem); overflow-y: auto;
+    border-radius: 0.875rem; border-top: 4px solid var(--hos-primary);
+    box-shadow: 0 20px 48px rgba(15, 37, 55, 0.25);
+}
+
+/* ------------------------------------------------------------ formulários */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea {
+    border-color: var(--hos-border-strong);
+    color: var(--hos-text);
+}
+input::placeholder, textarea::placeholder { color: #6B7F90; }
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--hos-primary);
+    outline-offset: 0;
+    border-color: var(--hos-primary);
+    box-shadow: 0 0 0 4px rgba(20, 121, 184, 0.15);
+}
+.hos-sidebar input:focus-visible { outline-color: #fff; }
+button:disabled { cursor: not-allowed; }
+
+/* ------------------------------------------------- estados padronizados */
+.hos-state {
+    display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+    padding: 1.25rem 1rem; font-size: 0.875rem; text-align: center; color: var(--hos-text-muted);
+}
+.hos-state-loading i { color: var(--hos-primary); }
+.hos-state-empty i { color: #8DA0B1; }
+.hos-state-error {
+    color: var(--hos-danger); background: var(--hos-danger-soft); border: 1px solid #F6C9C4; border-radius: var(--hos-radius);
+}
+li.hos-state { list-style: none; }
+.hos-toast {
+    display: flex; align-items: flex-start; gap: 0.625rem; color: #fff; font-size: 0.875rem;
+    padding: 0.75rem 1rem; border-radius: 0.625rem; box-shadow: 0 8px 24px rgba(15, 37, 55, 0.25);
+}
+.hos-toast i { margin-top: 0.125rem; }
+.hos-toast-info { background: var(--hos-deep); }
+.hos-toast-success { background: var(--hos-success); }
+.hos-toast-error { background: var(--hos-danger); }
 
 /* ---------------------------------------------------------------- gráficos
-   Tokens por papel (paleta de referência validada: série 1/2 passam CVD e contraste
-   sobre a superfície branca). O portal é apenas claro, então só há o tema claro. */
+   Tokens por papel. Séries 1/2/3 = azul médico, laranja, verde saúde, validadas (faixa de
+   luminosidade, croma, separação para daltonismo, visão normal e contraste 3:1 com o branco). */
 .viz-root {
     --surface-1: #ffffff;
-    --text-primary: #0b0b0b;
-    --text-secondary: #52514e;
-    --text-muted: #898781;
-    --grid: #e1e0d9;
-    --band: #f0efec;
-    --series-1: #2a78d6;
-    --series-2: #eb6834;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --text-primary: #183B56;
+    --text-secondary: #475B6C;
+    --text-muted: #5A6E80;
+    --grid: #E1EAF0;
+    --band: #F3F7FA;
+    --series-1: #1479B8;
+    --series-2: #CC6A2C;
+    --series-3: #16A085;
+    font-family: 'Inter', system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 .viz-grid { stroke: var(--grid); stroke-width: 1; }
 .viz-band { fill: var(--band); }
@@ -45,35 +211,37 @@ body { font-family: 'Inter', sans-serif; }
 .viz-crosshair { stroke: var(--text-muted); stroke-width: 1; }
 .viz-tooltip {
     position: absolute; z-index: 10; pointer-events: none; min-width: 9rem;
-    background: var(--surface-1); color: var(--text-primary); border: 1px solid rgba(11, 11, 11, 0.10);
-    border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); padding: 6px 8px; font-size: 12px;
+    background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--hos-border);
+    border-radius: 8px; box-shadow: 0 4px 12px rgba(24, 59, 86, 0.10); padding: 6px 8px; font-size: 12px;
 }
 .viz-tooltip-title { color: var(--text-muted); margin-bottom: 2px; }
 .viz-tooltip-row { display: flex; align-items: center; gap: 6px; }
 .viz-tooltip-name { color: var(--text-secondary); }
 .viz-line-key { display: inline-block; width: 12px; height: 2px; border-radius: 1px; }
-.viz-legend { display: flex; gap: 12px; font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.viz-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
 .viz-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Classificação de resultados: cor de status SEMPRE acompanhada de ícone + rótulo. */
 .flag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;
         padding: 2px 8px; border-radius: 9999px; white-space: nowrap; }
-.flag-normal { background: #e7f6e7; color: #006300; }
-.flag-attention { background: #fff4dc; color: #7a4f00; }
-.flag-critical { background: #fbe4e4; color: #a32424; }
+.flag-normal { background: var(--hos-success-soft); color: var(--hos-success); }
+.flag-attention { background: var(--hos-warning-soft); color: var(--hos-warning); }
+.flag-critical { background: var(--hos-danger-soft); color: var(--hos-danger); }
 
-/* Medidor (Health Score): o preenchimento indica o nível; a trilha é um tom mais claro
-   da mesma rampa. O nível sempre aparece também em texto com ícone. */
-.viz-root { --series-3: #1baf7a; }
+/* Medidor (Health Score): o nível também aparece em texto com ícone. */
 .meter { height: 10px; border-radius: 9999px; overflow: hidden; }
 .meter > span { display: block; height: 100%; border-radius: 9999px; }
-.meter-good { background: #cde2fb; } .meter-good > span { background: #2a78d6; }
-.meter-attention { background: #fdeccc; } .meter-attention > span { background: #fab219; }
-.meter-critical { background: #f6d4d4; } .meter-critical > span { background: #d03b3b; }
-.meter-na { background: #f0efec; }
+.meter-good { background: #C8EEE4; } .meter-good > span { background: var(--hos-health); }
+.meter-attention { background: #FDECCC; } .meter-attention > span { background: #E0A100; }
+.meter-critical { background: #F8D3CF; } .meter-critical > span { background: #D0382B; }
+.meter-na { background: var(--hos-border); }
 
-/* Foco visível por teclado em links, botões e elementos focáveis (campos já mudam a borda). */
+/* Foco visível por teclado em links, botões e elementos focáveis. */
 a:focus-visible, button:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--hos-primary);
     outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hos-sidebar, .hos-nav-section-toggle .fa-chevron-down { transition: none; }
 }

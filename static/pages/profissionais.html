@@ -6,6 +6,7 @@
     <title>HealthOS | Profissionais</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/js/core/theme.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/app.css">
 </head>
@@ -15,9 +16,9 @@
     <header class="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-wrap items-end justify-between gap-4">
         <div>
             <h1 class="text-3xl font-extrabold text-slate-900 mb-2">Profissionais de Saúde</h1>
-            <p class="text-slate-600">Equipe fictícia, especialidades, departamentos e grade de atendimento.</p>
+            <p class="text-slate-600">Equipe, especialidades, departamentos e grade de atendimento.</p>
         </div>
-        <button data-open-modal="modal-new" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-700">
+        <button data-open-modal="modal-new" data-requires="professional:write" class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-blue-700">
             <i class="fas fa-plus"></i> Novo profissional
         </button>
     </header>
@@ -51,7 +52,7 @@
             <button data-close-modal="modal-new" aria-label="Fechar" class="absolute top-4 right-4 text-slate-500 hover:text-slate-600"><i class="fas fa-times"></i></button>
             <h3 id="new-title" class="text-2xl font-bold text-slate-800 mb-6">Novo profissional</h3>
             <form id="form-new" class="space-y-4">
-                <input id="n-name" required minlength="3" placeholder="Nome completo (fictício)" class="w-full p-2 border rounded-lg outline-none focus:border-blue-500">
+                <input id="n-name" required minlength="3" placeholder="Nome completo" class="w-full p-2 border rounded-lg outline-none focus:border-blue-500">
                 <div class="grid grid-cols-2 gap-3">
                     <select id="n-type" required class="w-full p-2 border rounded-lg"></select>
                     <input id="n-registry" required minlength="3" placeholder="Registro (ex.: CRM-PA 12345)" class="w-full p-2 border rounded-lg outline-none focus:border-blue-500">

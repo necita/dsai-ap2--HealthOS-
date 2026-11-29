@@ -7,13 +7,11 @@ import { renderBarChart } from '../components/bar-chart.js';
 import { renderLineChart } from '../components/line-chart.js';
 import { createPatientPicker } from '../components/patient-picker.js';
 import { getProfile } from '../components/profile.js';
-import { dashboardViewFor } from '../core/role-nav.js';
+import { canOpen, dashboardViewFor } from '../core/role-nav.js';
+import { can } from '../core/session.js';
 import { renderNursingBoard } from './dashboard-nursing.js';
 
 const $ = id => document.getElementById(id);
-const VIEWS = {
-    patient: 'Paciente', professional: 'Profissional', nursing: 'Enfermagem', pharmacy: 'Farmácia', admin: 'Administração',
-};
 const BANDS = {
     BOM: { label: 'Bom acompanhamento', icon: 'fa-circle-check', meter: 'meter-good' },
     ATENCAO: { label: 'Atenção', icon: 'fa-circle-exclamation', meter: 'meter-attention' },
@@ -21,6 +19,12 @@ const BANDS = {
     SEM_DADOS: { label: 'Sem dados', icon: 'fa-circle-question', meter: 'meter-na' },
 };
 const state = { view: null, patientId: null, professionalId: null, professionals: [] };
+// Visões que só o ADMIN alterna (acesso a todos os painéis).
+const ADMIN_VIEWS = { admin: 'Administração', professional: 'Profissional', patient: 'Paciente', nursing: 'Enfermagem',
+                      pharmacy: 'Farmácia' };
+const SHORTCUTS = [['usuarios', 'fa-users-gear', 'Usuários e acessos'], ['consultas', 'fa-calendar-days', 'Consultas'], ['financeiro', 'fa-file-invoice-dollar', 'Financeiro'],
+    ['relatorios', 'fa-file-lines', 'Relatórios'], ['profissionais', 'fa-user-doctor', 'Profissionais'],
+    ['auditoria', 'fa-clipboard-list', 'Auditoria'], ['status', 'fa-heart-pulse', 'Status do sistema']];
 const fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const card = (title, body, extra = '') => `<div class="glass-card rounded-2xl p-5 ${extra}"><h3 class="font-bold text-slate-800 mb-3">${title}</h3>${body}</div>`;
 const tile = (label, value, hint = '') => `<div class="glass-card rounded-2xl p-4">
@@ -38,7 +42,7 @@ const labelOf = (dictionary, key) => dictionary[key]?.label || key;
 
 function healthScoreCard(hs) {
     const band = BANDS[hs.band || 'SEM_DADOS'];
-    return card('Health Score <span class="text-sm font-normal text-slate-500">(indicador demonstrativo)</span>', `
+    return card('Health Score <span class="text-sm font-normal text-slate-500">(indicador de acompanhamento)</span>', `
         <div class="flex flex-wrap items-center gap-6 mb-4">
             <div class="text-5xl font-semibold text-slate-900">${hs.score ?? '—'}<span class="text-lg text-slate-500">/100</span></div>
             <div class="flex-1 min-w-[12rem]">
@@ -61,15 +65,20 @@ function healthScoreCard(hs) {
 const RENDER = {
     async patient(board) {
         if (!state.patientId) return renderEmpty(board, 'Escolha um paciente para ver o painel.');
+        // O próprio paciente vê só o que o escopo dele permite: sem os alertas criados pela equipe
+        // (/admin/alerts, permissão alert:read) e sem o atalho para o prontuário completo, que usa
+        // evoluções e linha do tempo (restritos aos profissionais).
+        const ownPanel = getProfile().role === 'PACIENTE';
         const [d, patientAlerts] = await Promise.all([
             apiCall(`/dashboards/patient/${state.patientId}`),
             // Alertas criados pelo portal (/admin/alerts), fora dos alertas por regra (L5).
-            apiCall(`/admin/alerts/patient/${state.patientId}/active`).catch(() => []),
+            ownPanel ? [] : apiCall(`/admin/alerts/patient/${state.patientId}/active`).catch(() => []),
         ]);
+        const upcomingTotal = d.upcoming_appointments_total ?? d.upcoming_appointments.length;
         board.innerHTML = `
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                 ${tile('Paciente', d.patient_name, `${d.age} anos`)}
-                ${tile('Próximas consultas', String(d.upcoming_appointments.length))}
+                ${tile('Próximas consultas', String(upcomingTotal))}
                 ${tile('Medicamentos em uso', String(d.medications_in_use.length))}
                 ${tile('Notificações não lidas', String(d.unread_notifications))}
             </div>
@@ -98,7 +107,7 @@ const RENDER = {
                     <li><div class="text-xs text-slate-500">${escapeHtml(v.label)}</div><strong>${fmt(v.latest)}</strong> ${escapeHtml(v.unit)} ${v.flag ? flagBadge(v.flag) : ''}</li>`).join('')}</ul>`
                     : '<p class="text-sm text-slate-500">Sem medições.</p>')}
             </div>
-            <a href="/app/prontuario?patient=${encodeURIComponent(d.patient_id)}" class="inline-block text-sm text-blue-700 font-semibold hover:underline">Abrir prontuário completo</a>`;
+            ${ownPanel ? '' : `<a href="/app/prontuario?patient=${encodeURIComponent(d.patient_id)}" class="inline-block text-sm text-blue-700 font-semibold hover:underline">Abrir prontuário completo</a>`}`;
     },
 
     async professional(board) {
@@ -125,8 +134,6 @@ const RENDER = {
                         <div class="flex flex-wrap gap-2 mt-1">${e.results.filter(r => r.flag !== 'NORMAL').map(r => `<span>${escapeHtml(r.analyte_name)} ${fmt(r.value)} ${flagBadge(r.flag)}</span>`).join('')}</div></li>`).join('')}</ul>`
                     : '<p class="text-sm text-slate-500">Nenhum.</p>')}
             </div>`;
-        const subject = state.professionals.find(p => p.id === state.professionalId);
-        if (subject?.professional_type === 'MEDICO') board.insertAdjacentHTML('beforeend', doctorsCard(state.professionals));
         renderDaily(d.daily_30d);
         renderBarChart($('chart-exams'), toItems(d.exams_requested).map(i => ({ ...i, label: labelOf(EXAM_STATUS, i.label) })),
                        { ariaLabel: 'Exames solicitados por situação' });
@@ -160,7 +167,9 @@ const RENDER = {
 
     // Visão operacional e financeira (D6 = a): sem indicadores clínicos, mesmo agregados.
     async admin(board) {
-        const [d, finance] = await Promise.all([apiCall('/dashboards/admin'), apiCall('/billing/summary').catch(() => null)]);
+        const showFinance = can(getProfile(), 'finance:read');
+        const [d, finance] = await Promise.all([apiCall('/dashboards/admin'),
+            showFinance ? apiCall('/billing/summary').catch(() => null) : null]);
         const money = value => (finance ? formatMoney(value) : '—');
         const shortcut = (href, icon, label) => `<a href="${href}" class="glass-card rounded-2xl p-4 flex items-center gap-3
             text-sm font-semibold text-slate-700 hover:border-blue-500"><i class="fas ${icon} text-blue-600" aria-hidden="true"></i>${label}</a>`;
@@ -168,24 +177,24 @@ const RENDER = {
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                 ${tile('Pacientes', String(d.counts.patients))}
                 ${tile('Consultas (30 dias)', String(Object.values(d.appointments_30d).reduce((a, b) => a + b, 0)))}
-                ${tile('A receber', money(finance?.receivable), finance ? `${finance.open_count} fatura(s) em aberto` : 'resumo financeiro indisponível')}
-                ${tile('Vencido', money(finance?.overdue), finance ? `${finance.overdue_count} fatura(s) em atraso` : 'resumo financeiro indisponível')}
+                ${showFinance ? tile('A receber', money(finance?.receivable), finance ? `${finance.open_count} fatura(s) em aberto` : 'resumo financeiro indisponível') : ''}
+                ${showFinance ? tile('Vencido', money(finance?.overdue), finance ? `${finance.overdue_count} fatura(s) em atraso` : 'resumo financeiro indisponível') : ''}
             </div>
             <nav aria-label="Atalhos administrativos" class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                ${shortcut('/app/consultas', 'fa-calendar-days', 'Consultas')}
-                ${shortcut('/app/financeiro', 'fa-file-invoice-dollar', 'Financeiro')}
-                ${shortcut('/app/relatorios', 'fa-file-lines', 'Relatórios')}
-                ${shortcut('/app/profissionais', 'fa-user-doctor', 'Profissionais')}
+                ${SHORTCUTS.filter(([page]) => canOpen(getProfile(), page))
+                    .map(([page, icon, label]) => shortcut(`/app/${page}`, icon, label)).join('')}
             </nav>
             ${dailyCard('Consultas por dia (últimos 30 dias)', d.daily_appointments_30d)}
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 ${card('Novos pacientes por mês', '<div id="chart-patients"></div>')}
-                ${card('Faturas por situação', '<div id="chart-invoices"></div>')}
+                ${showFinance ? card('Faturas por situação', '<div id="chart-invoices"></div>') : ''}
                 ${card('Alertas abertos por categoria', '<div id="chart-alerts"></div>')}
             </div>`;
         renderDaily(d.daily_appointments_30d);
         renderBarChart($('chart-patients'), d.new_patients_monthly, { ariaLabel: 'Novos pacientes por mês' });
-        if (finance) {
+        if (!showFinance) {
+            // perfil sem finance:read (ex.: administrador do sistema): sem quadro financeiro
+        } else if (finance) {
             renderBarChart($('chart-invoices'), toItems(finance.invoices_by_status).map(i => ({ ...i, label: labelOf(INVOICE_STATUS, i.label) })),
                            { ariaLabel: 'Faturas por situação' });
         } else {
@@ -200,35 +209,6 @@ const RENDER = {
 const DAILY_SERIES = [['FINALIZADA', 'var(--series-1)'], ['CANCELADA', 'var(--series-2)'], ['NAO_COMPARECEU', 'var(--series-3)']];
 
 /** Área do médico: médicos ativos com o ID (para formulários que pedem o médico, como o portal). */
-function doctorsCard(professionals) {
-    const doctors = professionals.filter(p => p.professional_type === 'MEDICO');
-    return card(`Médicos disponíveis <span class="text-sm font-normal text-slate-500">(${doctors.length} ativos)</span>`, `
-        <p class="text-xs text-slate-600 mb-3">IDs para formulários que pedem o médico, como a evolução do portal. Dados fictícios.</p>
-        <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Médicos disponíveis (tabela)"><table class="w-full text-sm">
-            <thead><tr class="text-left text-slate-500 border-b">
-                <th class="py-2 pr-3 font-medium">Médico(a)</th><th class="py-2 pr-3 font-medium">Especialidade</th>
-                <th class="py-2 pr-3 font-medium">Registro</th><th class="py-2 pr-3 font-medium">ID</th>
-                <th class="py-2 font-medium"><span class="sr-only">Ações</span></th></tr></thead>
-            <tbody>${doctors.map(doctor => `<tr class="border-b last:border-0 align-top">
-                <td class="py-2 pr-3">${escapeHtml(doctor.full_name)}</td>
-                <td class="py-2 pr-3">${escapeHtml(doctor.specialty_name || '—')}</td>
-                <td class="py-2 pr-3 whitespace-nowrap">${escapeHtml(doctor.registry_number)}</td>
-                <td class="py-2 pr-3"><code class="text-xs break-all">${escapeHtml(doctor.id)}</code></td>
-                <td class="py-2"><button type="button" data-copy-id="${escapeHtml(doctor.id)}"
-                    aria-label="Copiar ID de ${escapeHtml(doctor.full_name)}"
-                    class="px-2 py-1 rounded-lg border text-xs font-semibold hover:bg-slate-100 whitespace-nowrap">Copiar ID</button></td>
-            </tr>`).join('')}</tbody></table></div>`);
-}
-
-async function copyText(text) {
-    try {
-        await navigator.clipboard.writeText(text);
-        return true;
-    } catch {
-        return false;
-    }
-}
-
 function dailyCard(title, points) {
     const rows = points.filter(p => Object.values(p.values).some(v => v > 0)).map(p => `<tr class="border-b last:border-0">
         <td class="py-1 pr-3">${formatDate(`${p.day}T12:00`)}</td>${DAILY_SERIES.map(([key]) => `<td class="py-1 pr-3 text-right tabular-nums">${p.values[key] || 0}</td>`).join('')}</tr>`).join('');
@@ -250,6 +230,11 @@ function renderDaily(points) {
 
 async function renderSubject() {
     const subject = $('subject');
+    // A visão do próprio perfil já sabe de quem é o painel (paciente ou profissional da sessão).
+    if ((state.view === 'patient' && state.patientId) || (state.view === 'professional' && state.professionalId)) {
+        subject.innerHTML = '';
+        return;
+    }
     if (state.view === 'patient') {
         subject.innerHTML = '<label class="text-sm text-slate-600 block">Paciente<span class="block"><input id="subject-patient" type="search" placeholder="Buscar por nome ou CPF" class="w-full p-2 border rounded-lg mt-1"></span></label>';
         createPatientPicker($('subject-patient'), { onSelect: p => { state.patientId = p.id; render(); } });
@@ -277,14 +262,17 @@ async function render() {
 
 async function switchView(view) {
     state.view = view;
-    $('views').innerHTML = Object.entries(VIEWS).map(([key, label]) => `
-        <button data-view="${key}" role="tab" aria-selected="${key === view}"
-            class="px-3 py-2 rounded-lg text-sm font-bold ${key === view ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">${label}</button>`).join('');
+    // Separação dos perfis (2026-11-27): uma visão por perfil; só o ADMIN alterna entre todas.
+    const isAdmin = getProfile().role === 'ADMIN_SISTEMA';
+    $('views').hidden = !isAdmin;
+    $('views').innerHTML = isAdmin ? Object.entries(ADMIN_VIEWS).map(([key, label]) => `
+        <button type="button" data-view="${key}" role="tab" aria-selected="${key === view}"
+            class="px-3 py-2 rounded-lg text-sm font-bold ${key === view ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'}">${label}</button>`).join('') : '';
     await renderSubject();
     render();
 }
 
-/** A visão inicial acompanha o perfil de demonstração escolhido no topo. */
+/** A visão é a do perfil da sessão (paciente ou profissional da própria conta). */
 function viewFromProfile() {
     const profile = getProfile();
     if (profile.audience === 'PACIENTE') state.patientId = profile.recipient_id;
@@ -294,14 +282,20 @@ function viewFromProfile() {
 
 renderNav('painel');
 renderDemoBanner();
-document.addEventListener('click', async event => {
-    const view = event.target.closest('[data-view]');
-    if (view) switchView(view.dataset.view);
-    const copy = event.target.closest('[data-copy-id]');
-    if (copy) {
-        const ok = await copyText(copy.dataset.copyId);
-        toast(ok ? 'ID copiado.' : 'Não foi possível copiar. Selecione o ID na tabela.', ok ? 'success' : 'error');
+/** Abre a visão do perfil. O Laboratório não tem visão no Painel (os indicadores pedem report:read,
+ * que o perfil não tem): vai para a fila do laboratório, a página inicial dele. */
+function openProfileView() {
+    const view = viewFromProfile();
+    if (view === 'laboratory') {
+        window.location.replace('/app/laboratorio');
+        return Promise.resolve();
     }
+    return switchView(view);
+}
+
+window.addEventListener('healthos:profile', () => openProfileView());
+document.addEventListener('click', event => {
+    const view = event.target.closest('[data-view]');
+    if (view && getProfile().role === 'ADMIN_SISTEMA') switchView(view.dataset.view);
 });
-window.addEventListener('healthos:profile', () => switchView(viewFromProfile()));
-switchView(viewFromProfile()).catch(err => toast(err.message, 'error'));
+openProfileView().catch(err => toast(err.message, 'error'));

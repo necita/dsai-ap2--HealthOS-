@@ -2,7 +2,7 @@ from datetime import date, datetime, time
 from typing import Optional
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dtos.clinical_monitoring_dto import (
@@ -16,6 +16,8 @@ from app.application.use_cases.vital_signs_use_case import VitalSignsUseCase
 from app.domain.entities.laboratory import ExamPriority, ExamStatus
 from app.infrastructure.persistence.database import get_db
 from app.presentation.api.dependencies import get_events
+from app.presentation.api.care_scope import care_patient_ids
+from app.presentation.api.patient_scope import for_viewer, is_patient
 from app.infrastructure.persistence.repositories.sqlalchemy_appointment_repository import SQLAlchemyAppointmentRepository
 from app.infrastructure.persistence.repositories.sqlalchemy_clinical_monitoring_repository import (
     SQLAlchemyLaboratoryRepository, SQLAlchemyVitalSignsRepository,
@@ -88,6 +90,7 @@ async def list_laboratories(use_case: LaboratoryUseCase = Lab):
 
 @router.get("/exam-requests", response_model=Page[ExamRequestDTO], tags=["Laboratório"])
 async def search_exam_requests(
+    request: Request,
     patient_id: Optional[uuid.UUID] = None,
     status_: Optional[list[ExamStatus]] = Query(None, alias="status", description="Pode ser repetido"),
     exam_type_id: Optional[uuid.UUID] = None, priority: Optional[ExamPriority] = None,
@@ -96,11 +99,14 @@ async def search_exam_requests(
     limit: int = Query(20, ge=1, le=200), offset: int = Query(0, ge=0),
     use_case: LaboratoryUseCase = Lab,
 ):
-    return await use_case.search(ExamRequestFilters(
+    page = await use_case.search(ExamRequestFilters(
         patient_id=patient_id, statuses=status_ or [], exam_type_id=exam_type_id, priority=priority,
         date_from=_day_start(date_from), date_to=_day_end(date_to), only_abnormal=only_abnormal,
-        newest_first=newest_first, limit=limit, offset=offset,
+        newest_first=newest_first, limit=limit, offset=offset, patient_ids=care_patient_ids(request),
     ))
+    if is_patient(request):  # Paciente: sem resultados de exames ainda não liberados
+        page = page.model_copy(update={"items": [for_viewer(item, request) for item in page.items]})
+    return page
 
 
 @router.post("/exam-requests", response_model=ExamRequestDTO, status_code=status.HTTP_201_CREATED, tags=["Laboratório"])
@@ -109,8 +115,8 @@ async def request_exam(request: ExamRequestCreateDTO, use_case: LaboratoryUseCas
 
 
 @router.get("/exam-requests/{request_id}", response_model=ExamRequestDTO, tags=["Laboratório"])
-async def get_exam_request(request_id: uuid.UUID, use_case: LaboratoryUseCase = Lab):
-    return await use_case.get(request_id)
+async def get_exam_request(request_id: uuid.UUID, request: Request, use_case: LaboratoryUseCase = Lab):
+    return for_viewer(await use_case.get(request_id), request)
 
 
 @router.post("/exam-requests/{request_id}/schedule", response_model=ExamRequestDTO, tags=["Laboratório"])

@@ -41,7 +41,7 @@ services:
       # deploys. Em produção, vazia, curta (< 32) ou publicada no repositório impede a inicialização.
       - key: SECRET_KEY
         generateValue: true
-      # True cria os dados fictícios de demonstração na inicialização (idempotente: não duplica).
+      # Dados sintéticos na inicialização: sempre "False" em produção (a aplicação não inicia com True).
       - key: SEED_DEMO_DATA
         value: "False"
       # Senhas das contas fictícias de demonstração: só no painel, nunca no repositório nem
@@ -50,12 +50,12 @@ services:
         sync: false
       - key: DEMO_ADMIN_PASSWORD
         sync: false
-      # Demonstração somente leitura: contas de demonstração não criam, alteram nem excluem dados
-      # (403), exceto o logout. Contas operacionais não são afetadas.
+      # Produção opera normalmente, com a autorização de cada perfil: o modo de demonstração (bloqueio
+      # de escrita das contas provisionadas) fica desligado, e a aplicação não inicia com ele ligado.
       - key: DEMO_READ_ONLY
-        value: "true"
-      # Cadastro público (Paciente ou Médico, pendente de aprovação). Desligado: ligar só no ambiente
-      # de demonstração autorizado (exige DEMO_READ_ONLY=true; ver README, "Cadastro e recuperação").
+        value: "false"
+      # Cadastro público (Paciente ou Médico, pendente de aprovação do administrador do sistema).
+      # Desligado até decisão da equipe (ver README, "Cadastro e recuperação").
       - key: PUBLIC_SIGNUP_ENABLED
         value: "false"
       # E-mail da recuperação de senha: "disabled" ou "mailtrap_sandbox" (caixa de testes do Mailtrap,

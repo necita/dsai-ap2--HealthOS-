@@ -2,7 +2,7 @@ from datetime import date, datetime, time
 from typing import Literal, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dtos.common import Page
@@ -22,6 +22,7 @@ from app.infrastructure.persistence.repositories.sqlalchemy_medical_record_repos
 )
 from app.infrastructure.persistence.repositories.sqlalchemy_timeline_repository import SQLAlchemyTimelineRepository
 from app.presentation.api.v1.appointments.router import get_use_case as get_appointment_use_case
+from app.presentation.api.care_scope import care_patient_ids, care_priority_ids
 from app.presentation.api.dependencies import get_events
 
 router = APIRouter(prefix="/patients", tags=["Prontuário Eletrônico"])
@@ -41,12 +42,15 @@ UseCase = Depends(get_use_case)
 
 @router.get("", response_model=Page[PatientListItemDTO], summary="Busca paginada de pacientes")
 async def search_patients(
+    request: Request,
     q: Optional[str] = Query(None, max_length=100, description="Nome, CPF ou e-mail"),
     order_by: Literal["name", "recent"] = "name",
     limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
     use_case: MedicalRecordUseCase = UseCase,
 ):
-    return await use_case.search_patients(PatientSearch(query=q, order_by=order_by, limit=limit, offset=offset))
+    return await use_case.search_patients(PatientSearch(
+        query=q, order_by=order_by, limit=limit, offset=offset,
+        only_ids=care_patient_ids(request), priority_ids=care_priority_ids(request)))
 
 
 @router.get("/{patient_id}/record", response_model=MedicalRecordDTO, summary="Resumo do prontuário")

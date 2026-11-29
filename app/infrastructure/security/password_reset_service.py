@@ -59,8 +59,7 @@ def reset_link(base_url: str, token: str) -> str:
 def reset_message(to: str, link: str, minutes: int) -> MailMessage:
     text = (
         "Olá,\n\n"
-        "Recebemos um pedido para redefinir a senha da sua conta no HealthOS AP2 "
-        "(ambiente didático de demonstração, com dados fictícios).\n\n"
+        "Recebemos um pedido para redefinir a senha da sua conta no HealthOS.\n\n"
         f"Para criar uma nova senha, abra o link abaixo em até {minutes} minutos. Ele vale uma única vez:\n"
         f"{link}\n\n"
         "Se você não fez este pedido, ignore esta mensagem: a senha atual continua valendo.\n"
@@ -74,7 +73,7 @@ class PasswordResetService(_Base):
         if user is None or not user.is_active:
             return False
         profile = await self._profile(user.id)
-        if profile is None or profile.is_demo:  # contas de demonstração são compartilhadas
+        if profile is None or profile.is_demo:  # contas provisionadas: a senha vem do ambiente
             return False
         if await self._role_of(user.id) not in ROLES:
             return False

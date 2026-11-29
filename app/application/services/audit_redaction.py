@@ -20,6 +20,9 @@ SYSTEM_EVENT_TYPES = frozenset(t.value for t in (
     EventType.USER_DEACTIVATED, EventType.USER_REACTIVATED, EventType.ROLE_ASSIGNED,
     EventType.ACCOUNT_REQUESTED, EventType.ACCOUNT_APPROVED, EventType.ACCOUNT_REJECTED,
     EventType.PASSWORD_RESET_REQUESTED, EventType.PASSWORD_RESET_COMPLETED,
+    # Recusa do escopo do paciente: só rota e motivo. (PRONTUARIO_CONSULTADO fica de fora de propósito:
+    # está ligado a um paciente e sai generalizado para quem não acessa conteúdo clínico.)
+    EventType.ACCESS_DENIED,
 ))
 
 CLINICAL_EVENT = "EVENTO_CLINICO"

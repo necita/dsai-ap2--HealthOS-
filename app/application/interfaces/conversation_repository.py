@@ -16,5 +16,5 @@ class ConversationRepository(ABC):
 
     @abstractmethod
     async def search(self, patient_id: Optional[uuid.UUID], status: Optional[ConversationStatus],
-                     limit: int, offset: int) -> tuple[list[Conversation], int]:
+                     limit: int, offset: int, owner_id: Optional[uuid.UUID] = None) -> tuple[list[Conversation], int]:
         """Conversas (sem mensagens), mais recentes primeiro."""

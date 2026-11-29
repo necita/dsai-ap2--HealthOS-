@@ -2,7 +2,7 @@
 from datetime import date
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,8 @@ from app.infrastructure.persistence.database import get_db
 from app.infrastructure.reports.renderers import file_name, to_csv, to_pdf
 from app.infrastructure.reports.sql_report_source import SQLAlchemyReportSource
 from app.presentation.api.dependencies import get_events
+from app.application.services.permission_catalog import PATIENT_ROLE
+from app.presentation.api.route_permissions import REPORT_RULES
 from app.presentation.api.security import access_context, clinical_content_allowed
 
 router = APIRouter(prefix="/reports", tags=["Relatórios"])
@@ -27,8 +29,17 @@ async def get_reports(session: AsyncSession = Depends(get_db), events=Depends(ge
 
 
 @router.get("", response_model=list[ReportCatalogItemDTO], summary="Relatórios disponíveis e seus filtros")
-async def catalog(reports: ReportUseCase = Depends(get_reports)):
-    return reports.catalog()
+async def catalog(reports: ReportUseCase = Depends(get_reports), context: AccessContext = Depends(access_context)):
+    """Só os relatórios que o perfil da sessão pode gerar (mesma regra de `authorize`)."""
+    def allowed(key: str) -> bool:
+        rule = REPORT_RULES.get(key)
+        if rule is None or not context.can(rule.permission) or context.role == PATIENT_ROLE:
+            return False
+        return not rule.clinical or clinical_content_allowed(context)
+    items = [item for item in reports.catalog() if allowed(item.key)]
+    if not items:  # perfil sem nenhum relatório: a rota continua fechada
+        raise HTTPException(status_code=403, detail="Seu perfil não permite esta operação.")
+    return items
 
 
 @router.get("/{report_key}", response_model=ReportDTO,

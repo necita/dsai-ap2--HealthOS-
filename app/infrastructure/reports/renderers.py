@@ -73,7 +73,7 @@ class _ReportPDF(FPDF):
         self.set_margins(10, 12, 10)
         self.set_auto_page_break(auto=True, margin=14)
         self.set_title(_pdf_text(table.definition.title))
-        self.set_creator("HealthOS (ambiente didático)")
+        self.set_creator("HealthOS")
 
     def header(self):
         t = self.table_data

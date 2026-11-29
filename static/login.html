@@ -7,6 +7,7 @@
     <title>HealthOS | Entrar</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/js/core/theme.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/app.css">
 </head>
@@ -14,8 +15,8 @@
     <main class="flex-1 flex items-center justify-center px-4 py-10">
         <div class="w-full max-w-sm">
             <div class="flex items-center justify-center gap-2 mb-6">
-                <div class="bg-blue-600 p-2 rounded-lg"><i class="fas fa-hospital-user text-white text-xl" aria-hidden="true"></i></div>
-                <span class="text-2xl font-bold text-slate-800 tracking-tight">Health<span class="text-blue-600">OS</span></span>
+                <svg class="hos-brand-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><rect width="40" height="40" rx="11" fill="#1479B8"/><rect x="15.5" y="7" width="9" height="26" rx="2.5" fill="#FFFFFF"/><rect x="7" y="15.5" width="26" height="9" rx="2.5" fill="#FFFFFF"/><polyline points="9.5,20 15,20 17.3,16.6 20.6,23.4 22.9,20 30.5,20" fill="none" stroke="#16A085" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="hos-brand-text text-2xl">Health<span>OS</span></span>
             </div>
             <form id="login-form" class="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 space-y-4" novalidate>
                 <h1 class="text-xl font-bold text-slate-900">Entrar</h1>
@@ -33,14 +34,11 @@
                 <button id="login-submit" type="submit"
                     class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg disabled:opacity-60">
                     Entrar</button>
-                <nav aria-label="Outras opções de acesso" class="flex flex-wrap justify-between gap-2 text-sm">
-                    <a id="link-signup" href="/cadastro" class="text-blue-700 underline">Criar conta</a>
-                    <a id="link-forgot" href="/recuperar-senha" class="text-blue-700 underline">Esqueci minha senha</a>
-                </nav>
+                <p id="forgot-area" hidden class="text-sm text-center">
+                    <a id="link-forgot" href="/recuperar-senha" class="text-blue-700 underline">Esqueci minha senha</a></p>
             </form>
             <p class="text-xs text-slate-600 mt-4 text-center">
-                Ambiente didático: todos os dados são fictícios. As contas de demonstração são somente
-                leitura e as credenciais são fornecidas pela equipe.</p>
+                Acesso restrito a usuários autorizados. Em caso de dúvida, procure a administração do sistema.</p>
         </div>
     </main>
     <script type="module" src="/static/js/pages/login.js"></script>

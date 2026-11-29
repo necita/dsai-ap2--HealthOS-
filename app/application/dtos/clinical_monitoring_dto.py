@@ -8,8 +8,8 @@ from app.domain.entities.laboratory import ExamCategory, ExamPriority, ExamStatu
 from app.domain.entities.reference_range import ResultFlag
 from app.domain.entities.vital_signs import BmiCategory, VitalMetric
 
-DISCLAIMER = ("Valores e faixas de referência ilustrativos, para fins educacionais. "
-              "Não substituem avaliação profissional.")
+DISCLAIMER = ("Faixas de referência cadastradas no sistema. A interpretação dos resultados cabe ao "
+              "profissional responsável.")
 
 
 # ------------------------------------------------------------- sinais vitais

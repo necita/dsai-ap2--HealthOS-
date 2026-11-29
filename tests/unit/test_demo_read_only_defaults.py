@@ -1,6 +1,7 @@
 """Padrão de DEMO_READ_ONLY e valor publicado no render.yaml.
 
-`tests/conftest.py` força DEMO_READ_ONLY=False no processo dos testes. Por isso as configurações são
+`tests/conftest.py` força DEMO_READ_ONLY=False no processo dos testes (o modo de demonstração é
+opcional e nunca vale em produção). Por isso as configurações são
 lidas aqui num processo separado, com ambiente montado do zero e diretório de trabalho vazio (sem
 nenhum `.env`), e o render.yaml é lido como texto, sem depender de `settings`.
 """
@@ -43,9 +44,10 @@ def test_conftest_really_forces_false_in_this_process():
     assert os.environ.get("DEMO_READ_ONLY") == "False" and settings.DEMO_READ_ONLY is False
 
 
-def test_default_is_true_when_the_variable_is_absent(tmp_path):
+def test_default_is_false_when_the_variable_is_absent(tmp_path):
+    """Adequação para produção (2026-11-27): o modo de demonstração é opcional e começa desligado."""
     assert not (tmp_path / ".env").exists()
-    assert _demo_read_only_in_fresh_process(tmp_path) is True
+    assert _demo_read_only_in_fresh_process(tmp_path) is False
 
 
 @pytest.mark.parametrize("value, expected", [("false", False), ("False", False), ("0", False),
@@ -79,11 +81,12 @@ def _render_env_vars(text: str) -> dict[str, dict[str, str]]:
     return entries
 
 
-def test_render_publishes_demo_read_only_true():
+def test_render_publishes_production_without_demo_mode():
     env_vars = _render_env_vars((ROOT / "render.yaml").read_text(encoding="utf-8"))
     assert "DEMO_READ_ONLY" in env_vars
     entry = env_vars["DEMO_READ_ONLY"]
-    assert entry.get("value") == '"true"' and "sync" not in entry  # valor fixo, não deixado ao painel
+    assert entry.get("value") == '"false"' and "sync" not in entry  # valor fixo, não deixado ao painel
+    assert env_vars["SEED_DEMO_DATA"]["value"] == '"False"'
     # Conferência cruzada do leitor com outras variáveis do mesmo arquivo.
     assert env_vars["ENVIRONMENT"]["value"] == "production"
     assert env_vars["DATABASE_URL"] == {"sync": "false"}

@@ -250,7 +250,7 @@ const TABS = {
                         ${d.certainty === 'SUSPEITA' ? actionButton('confirm-diagnosis', d.id, 'Confirmar') + actionButton('rule-out-diagnosis', d.id, 'Descartar') : ''}</span>
                 </li>`).join('')}</ul>` : empty('Nenhum diagnóstico registrado.')) + card('Registrar hipótese diagnóstica', `
             <form id="form-diagnosis" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div class="sm:col-span-2">${input('d-description', 'required minlength="3" placeholder="Descrição (fictícia)"')}</div>
+                <div class="sm:col-span-2">${input('d-description', 'required minlength="3" placeholder="Descrição"')}</div>
                 ${input('d-code', 'placeholder="Código (opcional)"')}
                 <div>${submit('Registrar')}</div>
             </form>`);

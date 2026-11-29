@@ -14,7 +14,7 @@ def test_formats_over_http(client):
     params = {"start": "2026-01-01", "end": "2026-12-31"}
     report = client.get(f"{API}/reports/auditoria", params=params).json()
     assert report["start"] == "2026-01-01" and report["end"] == "2026-12-31" and not report["truncated"]
-    assert "fictícios" in report["disclaimer"]
+    assert report["disclaimer"] == "Relatório gerado pelo HealthOS."
 
     csv = client.get(f"{API}/reports/auditoria", params={**params, "format": "csv"})
     assert csv.status_code == 200 and csv.headers["content-type"].startswith("text/csv")

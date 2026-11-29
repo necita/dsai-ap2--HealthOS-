@@ -80,7 +80,7 @@ class PatientContextBuilder:
 
         score = await self.s.dashboards.health_score(patient_id)
         if score.score is not None:
-            facts.append(ContextFact("Health Score", f"Health Score (indicador demonstrativo): {score.score}/100 — "
+            facts.append(ContextFact("Health Score", f"Health Score (indicador de acompanhamento): {score.score}/100 — "
                                      + "; ".join(f"{c.label} {c.score}" for c in score.components if c.applicable)))
 
         return PatientContext(patient_id=patient_id, first_name=record.patient.full_name.split()[0],

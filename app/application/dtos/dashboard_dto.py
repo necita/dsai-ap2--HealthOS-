@@ -43,7 +43,8 @@ class PatientDashboardDTO(BaseModel):
     patient_name: str
     age: int
     health_score: HealthScoreDTO
-    upcoming_appointments: list[AppointmentResponseDTO]
+    upcoming_appointments: list[AppointmentResponseDTO]  # as 5 mais próximas
+    upcoming_appointments_total: int = 0  # todas as futuras ativas (o quadro mostra este número)
     medications_in_use: list[PatientMedicationDTO]
     recent_exams: list[ExamRequestDTO]
     vitals: list[MetricSummaryDTO]

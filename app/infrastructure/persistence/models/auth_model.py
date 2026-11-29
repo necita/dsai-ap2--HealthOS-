@@ -41,6 +41,19 @@ class AuthSessionModel(Base):
     user_agent: Mapped[Optional[str]] = mapped_column(String(200))
 
 
+class AuthTrustedDeviceModel(Base):
+    """Dispositivo conhecido (tabela nova): navegador onde a conta já entrou com sucesso. Só o hash do
+    token do cookie. Serve para o bloqueio por conta não barrar o usuário legítimo nesse navegador."""
+    __tablename__ = "auth_trusted_devices"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    last_used_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class AuthLoginAttemptModel(Base):
     """Tentativas de login para o limite por conta e por IP. Só hashes (HMAC), nunca e-mail ou IP."""
     __tablename__ = "auth_login_attempts"

@@ -3,6 +3,8 @@ import { apiCall } from '../core/api.js';
 import { escapeHtml, formatDateTime, renderEmpty, renderLoading, toast, whileBusy } from '../core/dom.js';
 import { renderNav, renderDemoBanner } from '../core/layout.js';
 import { renderPagination } from '../components/pagination.js';
+import { getProfile } from '../components/profile.js';
+import { isCareScoped } from '../core/session.js';
 import { createPatientPicker } from '../components/patient-picker.js';
 import {
     aiResponseCard, answerText, factsUsed, providerBadge, urgentNotice,
@@ -64,6 +66,12 @@ async function loadConversations() {
     renderLoading(list);
     const params = new URLSearchParams({ status: $('conv-status').value, limit: PAGE_SIZE, offset: state.convOffset });
     if (state.patient) params.set('patient_id', state.patient.id);
+    // Escopo assistencial: a lista de conversas é a de um paciente vinculado (a geral reúne todos).
+    if (!state.patient && isCareScoped(getProfile())) {
+        renderEmpty(list, 'Escolha um paciente vinculado para ver as conversas sobre ele.');
+        $('conv-pagination').innerHTML = '';
+        return;
+    }
     try {
         const page = await apiCall(`/conversations?${params}`);
         if (!page.items.length) renderEmpty(list, 'Nenhuma conversa.');

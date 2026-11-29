@@ -74,6 +74,7 @@ class AlertFilters:
     categories: list[AlertCategory] = field(default_factory=list)
     levels: list[AlertLevel] = field(default_factory=list)
     patient_id: Optional[uuid.UUID] = None
+    patient_ids: Optional[frozenset] = None  # escopo assistencial: só estes pacientes
     rule_code: Optional[str] = None
     limit: int = 50
     offset: int = 0

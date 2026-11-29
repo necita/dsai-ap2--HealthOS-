@@ -52,7 +52,9 @@ export function showResult(element, message, ok = true) {
     element.innerText = message;
 }
 
-/** Notificação flutuante temporária. */
+const TOAST_ICONS = { info: 'fa-circle-info', success: 'fa-circle-check', error: 'fa-circle-exclamation' };
+
+/** Notificação flutuante temporária (info, sucesso ou erro), sempre com ícone e texto. */
 export function toast(message, type = 'info') {
     let container = document.getElementById('toast-container');
     if (!container) {
@@ -61,24 +63,29 @@ export function toast(message, type = 'info') {
         container.className = 'fixed bottom-4 right-4 z-[200] flex flex-col gap-2 max-w-sm';
         document.body.appendChild(container);
     }
-    const colors = { info: 'bg-slate-800', success: 'bg-emerald-700', error: 'bg-red-600' };
+    const kind = TOAST_ICONS[type] ? type : 'info';
     const item = document.createElement('div');
-    item.className = `${colors[type] || colors.info} text-white text-sm px-4 py-3 rounded-lg shadow-lg`;
+    item.className = `hos-toast hos-toast-${kind}`;
     item.setAttribute('role', 'status');
-    item.innerText = message;
+    item.innerHTML = `<i class="fas ${TOAST_ICONS[kind]}" aria-hidden="true"></i><span></span>`;
+    item.querySelector('span').innerText = message;
     container.appendChild(item);
     setTimeout(() => item.remove(), 4000);
 }
 
 /** Estado de carregamento padronizado para um contêiner. */
 export function renderLoading(element, label = 'Carregando...') {
-    element.innerHTML = `<p class="text-slate-500 text-center text-sm py-4"><i class="fas fa-spinner fa-spin mr-2"></i>${escapeHtml(label)}</p>`;
+    const tag = ['UL', 'OL'].includes(element.tagName) ? 'li' : 'p';
+    element.innerHTML = `<${tag} class="hos-state hos-state-loading"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>${escapeHtml(label)}</${tag}>`;
 }
 
+/** Estado vazio; mensagens que começam com "Erro" ganham o estilo de erro (ícone + texto). */
 export function renderEmpty(element, label) {
     // Em listas, a mensagem precisa ser um item (<li>) para a marcação continuar válida.
     const tag = ['UL', 'OL'].includes(element.tagName) ? 'li' : 'p';
-    element.innerHTML = `<${tag} class="text-slate-500 text-center text-sm py-4">${escapeHtml(label)}</${tag}>`;
+    const error = /^Erro\b/.test(String(label));
+    const icon = error ? 'fa-circle-exclamation' : 'fa-inbox';
+    element.innerHTML = `<${tag} class="hos-state ${error ? 'hos-state-error' : 'hos-state-empty'}"><i class="fas ${icon}" aria-hidden="true"></i><span>${escapeHtml(label)}</span></${tag}>`;
 }
 
 /** Desativa o botão enquanto a ação corre, evitando envios duplicados. */

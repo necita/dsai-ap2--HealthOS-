@@ -7,6 +7,7 @@ import {
 import { renderNav, renderDemoBanner } from '../core/layout.js';
 import { createPatientPicker } from '../components/patient-picker.js';
 import { getProfile } from '../components/profile.js';
+import { portalViewFor } from '../core/role-nav.js';
 import { statusBadge } from '../core/labels.js';
 import { freeSlotsForPatient, initCareViews, onCareViewShown } from './portal-care.js';
 
@@ -70,8 +71,11 @@ function switchView(view) {
     onCareViewShown(view);
 }
 
-/** Visão inicial pelo perfil: enfermagem e psicologia têm visão própria (spec 2026-10-10-portal-enfermagem-psicologia). */
+/** Visão pelo perfil: enfermagem e psicologia têm visão própria (spec 2026-10-10-portal-enfermagem-psicologia).
+ * Separação dos perfis (2026-11-27): o papel da sessão define a única visão; sem abas de outros perfis. */
 function viewForProfile(profile) {
+    const byRole = portalViewFor(profile);
+    if (byRole) return byRole;
     if (profile.audience === 'PACIENTE') return 'patient';
     if (profile.audience === 'PROFISSIONAL') {
         return { ENFERMEIRO: 'nursing', PSICOLOGO: 'psychology' }[profile.professional_type] || 'doctor';
@@ -79,10 +83,12 @@ function viewForProfile(profile) {
     return profile.sector === 'ENFERMAGEM' ? 'nursing' : 'patient';
 }
 
-/** Visão e paciente iniciais acompanham o perfil de demonstração. */
+/** Visão e paciente iniciais acompanham o perfil da sessão. */
 function applyProfile() {
     const profile = getProfile();
     switchView(viewForProfile(profile));
+    // Com o papel da sessão a visão é fixa: as abas das visões de outros perfis somem.
+    if (profile.role) $('btn-view-patient').parentElement.parentElement.hidden = true;
     // Outro perfil não herda o paciente do anterior (evita gravar no paciente errado).
     setPatient(profile.audience === 'PACIENTE' ? { id: profile.recipient_id, full_name: profile.label } : null);
     document.querySelectorAll('[data-doctor-select]').forEach(doctors => {

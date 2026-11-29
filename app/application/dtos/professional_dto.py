@@ -40,7 +40,7 @@ class WorkingHoursDTO(BaseModel):
 class ProfessionalCreateDTO(BaseModel):
     full_name: str = Field(..., min_length=3, max_length=255)
     professional_type: ProfessionalType
-    registry_number: str = Field(..., min_length=3, max_length=50, description="Registro fictício, ex.: CRM-PA 12345")
+    registry_number: str = Field(..., min_length=3, max_length=50, description="Registro profissional, ex.: CRM-PA 12345")
     department_id: Optional[uuid.UUID] = None
     specialty_id: Optional[uuid.UUID] = None
     email: Optional[EmailStr] = None

@@ -75,8 +75,11 @@ Acesse `http://127.0.0.1:8000/` (portal), `/app/painel`, `/app/prontuario`, `/ap
 | `ALLOWED_ORIGINS` | em produção | `https://<servico>.onrender.com` | Origens aceitas nas requisições que alteram dados; em produção só valem as `https://` listadas aqui |
 | `COOKIE_SECURE` | em produção | `auto` (local) / `true` (produção) | Marca o cookie de sessão como Secure; atrás do proxy do Render precisa ser `true` |
 | `FORWARDED_ALLOW_IPS` | não definir em produção | — | Lida pelo uvicorn. Em produção o `X-Forwarded-For` não é aceito (`--no-proxy-headers`) e, com a variável definida, a aplicação não inicia. O Render injeta `*` em serviços Python; o start a remove com `env -u` |
-| `DEMO_ACCOUNTS_PASSWORD`, `DEMO_ADMIN_PASSWORD` | não | — | Criam as contas fictícias de demonstração. Só no painel ou no ambiente local; nunca no repositório |
-| `PUBLIC_SIGNUP_ENABLED` | não | `False` | Cadastro público (Paciente ou Médico, pendente de aprovação). Em produção só com `DEMO_READ_ONLY=true` |
+| `DEMO_ACCOUNTS_PASSWORD`, `DEMO_ADMIN_PASSWORD` | não | — | Fora de produção: contas de uso local, uma por perfil. Em produção a primeira é ignorada (sem contas compartilhadas) e `DEMO_ADMIN_PASSWORD` só cria o primeiro ADMIN quando não há nenhum ativo; nenhuma senha é regravada na inicialização |
+| `TRUSTED_PROXY_COUNT` | não | `0` | Proxies confiáveis à frente da aplicação (0 a 3); liga o limite de login por IP em produção (ver "Proxy e limite de tentativas") |
+| `DEMO_READ_ONLY` | não | `False` | Modo de demonstração opcional (contas provisionadas sem escrita). **Recusado em produção** |
+| `SEED_DEMO_DATA` | não | `False` | Dados sintéticos na inicialização (desenvolvimento). **Recusado em produção** |
+| `PUBLIC_SIGNUP_ENABLED` | não | `False` | Cadastro público (Paciente ou Médico, pendente de aprovação do administrador do sistema) |
 | `MAIL_PROVIDER` | não | `disabled` | E-mail da recuperação de senha: `disabled`, `memory` (testes/local; recusado em produção) ou `mailtrap_sandbox` |
 | `MAILTRAP_API_TOKEN`, `MAILTRAP_INBOX_ID` | com `mailtrap_sandbox` | — | Credenciais do Email Sandbox do Mailtrap. Só no painel ou no ambiente local; nunca no repositório |
 
@@ -93,10 +96,11 @@ como Blueprint novo a partir deste repositório. O serviço do AP1 não é reuti
   prevalece: mantenha-a em 3.13.x — o padrão atual do Render (3.14) não tem pacotes para as versões
   fixadas.
 - **Environment:** o Blueprint já define `ENVIRONMENT=production`, `COOKIE_SECURE=true`,
-  `SEED_DEMO_DATA=False` e `DEMO_READ_ONLY=true`, e gera
+  `SEED_DEMO_DATA=False` e `DEMO_READ_ONLY=false` (produção opera normalmente, com a autorização de
+  cada perfil), e gera
   `SECRET_KEY` uma única vez, na criação do serviço (`generateValue: true`; o valor fica só no
   Render e se mantém entre deploys). Ficam para o painel: `ALLOWED_ORIGINS=https://<endereço do
-  serviço>`, `DATABASE_URL` e, se houver demonstração, `DEMO_ACCOUNTS_PASSWORD` e
+  serviço>`, `DATABASE_URL` e, para as contas institucionais provisionadas, `DEMO_ACCOUNTS_PASSWORD` e
   `DEMO_ADMIN_PASSWORD`.
 - **SECRET_KEY em serviço criado sem Blueprint:** cadastre-a no painel com um valor aleatório
   longo, por exemplo o resultado de `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
@@ -108,7 +112,7 @@ como Blueprint novo a partir deste repositório. O serviço do AP1 não é reuti
 Em produção a aplicação recusa iniciar sem `ALLOWED_ORIGINS` (só `https://`), sem
 `COOKIE_SECURE=true`, com `FORWARDED_ALLOW_IPS` definida e com `SECRET_KEY` ausente, vazia, com
 menos de 32 caracteres ou igual a um valor publicado no repositório (`.env.example`, exemplos,
-testes), com `PUBLIC_SIGNUP_ENABLED=true` sem `DEMO_READ_ONLY=true`, com `MAIL_PROVIDER=memory` e com
+testes), com `DEMO_READ_ONLY=true` ou `SEED_DEMO_DATA=true`, com `MAIL_PROVIDER=memory` e com
 `MAIL_PROVIDER=mailtrap_sandbox` sem as credenciais. As tabelas novas são criadas na inicialização; as
 existentes não são alteradas.
 
@@ -124,11 +128,19 @@ portanto, forma comprovada de identificar o IP real do visitante. Decisão:
   por padrão é removido pelo `env -u FORWARDED_ALLOW_IPS` do start; sem ele, mesmo que o
   `--no-proxy-headers` fosse retirado, o uvicorn confiaria só no loopback. O cliente não escolhe o IP
   visto pela aplicação.
-- **Em produção o limite por IP (20 falhas em 15 minutos) fica desligado.** Com o endereço interno
-  do balanceador, todos os visitantes dividiriam esse contador, e qualquer pessoa bloquearia o
-  login de todas. Em desenvolvimento ele continua ativo.
-- **O limite por conta continua:** 5 falhas em 15 minutos bloqueiam a conta (resposta 429, mesmo
-  com a senha certa), com a tentativa registrada só como hash.
+- **Limite por IP (20 falhas em 15 minutos):** ativo em desenvolvimento. Em produção só com
+  `TRUSTED_PROXY_COUNT=N` (1 a 3): o IP do cliente passa a ser o N-ésimo endereço a partir do fim do
+  `X-Forwarded-For` (o que o proxy confiável acrescenta; o cliente só consegue inventar o começo da
+  lista). Com `0` (padrão) o cabeçalho é ignorado e o limite por IP fica desligado, porque todos os
+  visitantes dividiriam o endereço do balanceador. Definir o valor só depois de confirmar quantos
+  proxies o Render acrescenta.
+- **Limite por conta:** 5 falhas em 15 minutos bloqueiam a conta para navegadores desconhecidos
+  (resposta 429, mesmo com a senha certa), com a tentativa registrada só como hash. A mensagem é a
+  mesma exista ou não o e-mail.
+- **Dispositivo conhecido:** o navegador onde a conta já entrou recebe o cookie `hos_device`
+  (HttpOnly, SameSite=Strict, 30 dias, só nas rotas de autenticação). Nele o bloqueio por conta não
+  vale (quem tenta adivinhar a senha não bloqueia o usuário legítimo), mas há limite próprio de 5
+  falhas em 15 minutos.
 - O cookie Secure (`COOKIE_SECURE=true`) e a lista de origens (`ALLOWED_ORIGINS`) não dependem de
   `X-Forwarded-Proto`, que também deixa de ser lido.
 
@@ -155,8 +167,8 @@ A tela de login tem **Criar conta** (`/cadastro`) e **Esqueci minha senha** (`/r
 - **Aprovação** (`/api/v1/admin/account-requests`, só o administrador do sistema): Paciente com
   `patient_id` de uma ficha existente; Médico com `professional_id` de um profissional ativo do tipo
   médico, com especialidade, departamento e registro `CRM-<UF> <número>`. Nunca concede outro perfil.
-  No Render público só há contas de demonstração (somente leitura): lá as solicitações ficam pendentes;
-  a aprovação é demonstrada localmente e nos testes.
+  A aprovação também é feita pela tela **Usuários e acessos** (`/app/usuarios`), só do administrador
+  do sistema.
 - **Recuperação**: resposta sempre igual; só contas ativas, com perfil, que não são de demonstração
   nem pendentes recebem o link. Token de 256 bits, guardado só como SHA-256, válido por 30 minutos e
   uma única vez; pedir de novo invalida o anterior; redefinir encerra todas as sessões. Limites por
@@ -179,6 +191,34 @@ seja de teste; a mensagem aparece em **Sandboxes → caixa → mensagens** do Ma
 na memória do processo (testes automatizados). O teste real é opcional:
 `HOS_MAILTRAP_LIVE=1 MAILTRAP_API_TOKEN=... MAILTRAP_INBOX_ID=... MAILTRAP_ACCOUNT_ID=... pytest tests/integration/test_mailtrap_live.py`
 (o `MAILTRAP_ACCOUNT_ID` é o número da conta, em **Settings → Account**, usado para listar a caixa).
+
+### Acesso do perfil Paciente
+
+Especificação: [`SPEC/2026-11-27-escopo-do-proprio-paciente.md`](SPEC/2026-11-27-escopo-do-proprio-paciente.md).
+O perfil Paciente lê **só os próprios dados**, identificados pela sessão (nunca pelo que o navegador
+envia): cadastro, prontuário autorizado (resumo, alergias, condições, diagnósticos, procedimentos,
+sinais vitais, medicações), exames (resultados só dos liberados), consultas, prescrições, resumo
+financeiro e faturas. Evoluções, histórico clínico interno, IA, agendamento e toda escrita continuam
+fechados. Tentativa de ver outro paciente: 403 e evento `ACESSO_NEGADO`; leituras de prontuário geram
+`PRONTUARIO_CONSULTADO`. Escopos sempre ativos (a variável `PATIENT_SCOPE_ENFORCED` da antiga Fase 2
+deixou de existir; ver [`SPEC/2026-11-27-adequacao-para-producao.md`](SPEC/2026-11-27-adequacao-para-producao.md)).
+
+### Separação dos perfis
+
+Especificação: [`SPEC/2026-11-27-separacao-dos-perfis.md`](SPEC/2026-11-27-separacao-dos-perfis.md).
+Cada perfil vê só as telas da sua função (menu, Painel e portal) e a API confere o mesmo no servidor:
+
+- **Médico**: lê qualquer paciente (vinculados aparecem primeiro na busca); registro clínico só para
+  paciente com vínculo assistencial (consulta com ele).
+- **Profissional de saúde e Enfermagem**: só pacientes vinculados, na leitura e na escrita; listas
+  chegam filtradas e a busca global fica fechada.
+- **Laboratório**: só o fluxo de exames. **Farmácia**: prescrições, dispensação, estoque e lotes;
+  alergias e medicações só de quem tem prescrição; sem lista de pacientes, cadastro, prontuário ou busca. **Administrativo**: agenda, cadastro e financeiro, sem prontuário.
+- **ADMIN** (código `ADMIN_SISTEMA`): único perfil com acesso total — todos os módulos, pacientes,
+  prontuários, painéis de todos os perfis, financeiro, relatórios, auditoria, conversas e gestão de
+  usuários (tela **Usuários e acessos**). Toda ação é autenticada e auditada.
+- Agenda, painel e atividade de outro profissional: só com `agenda:all` (Administrativo). Auditoria:
+  só o administrador do sistema.
 
 ### Dados de demonstração
 

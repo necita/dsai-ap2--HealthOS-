@@ -1,18 +1,22 @@
-"""Perfis reais na Fase 1 (SPEC autenticação: CA-AC-12, 16, 18, 29, 30 e "Restrições de publicação").
+"""Perfis reais (SPEC autenticação: CA-AC-12, 16, 18, 29, 30; adequação para produção de 2026-11-27).
 
-Com PATIENT_SCOPE_ENFORCED desligada, só contas de demonstração de perfis clínicos acessam conteúdo
-clínico, e o perfil Paciente não acessa dados de pacientes (o escopo "próprio" é da Fase 2).
+Perfis de saúde acessam conteúdo clínico dentro do escopo assistencial (care_scope.py), com conta
+provisionada ou comum. O perfil Paciente lê só os próprios dados (escopo do próprio paciente, adendo de
+2026-11-27; tests/api/test_patient_isolation.py).
 """
 import pytest
 
 API = "/api/v1"
 
 
+ALL_DAY = [{"weekday": d, "start_time": "00:00", "end_time": "23:59"} for d in range(7)]
+
+
 @pytest.fixture(scope="module")
 def world(client):
     def professional(name, kind, registry):
         response = client.post(f"{API}/professionals", json={"full_name": name, "professional_type": kind,
-                                                             "registry_number": registry})
+                                                             "registry_number": registry, "working_hours": ALL_DAY})
         assert response.status_code == 201, response.text
         return response.json()["id"]
 
@@ -21,7 +25,7 @@ def world(client):
     assert patient.status_code == 201, patient.text
     medication = client.post(f"{API}/pharmacy/medications", json={
         "name": "Dipirona Matriz", "generic_name": "Dipirona", "dosage": "500mg", "unit": "COMPRIMIDO"}).json()
-    return {
+    data = {
         "patient": patient.json()["id"], "medication": medication["id"],
         "doctor": professional("Dr. Matriz", "MEDICO", "CRM-MAT 1"),
         "doctor_real": professional("Dra. Conta Comum", "MEDICO", "CRM-MAT 2"),
@@ -29,6 +33,13 @@ def world(client):
         "nurse": professional("Enf. Matriz", "ENFERMEIRO", "COREN-MAT 1"),
         "pharmacist": professional("Farm. Matriz", "FARMACEUTICO", "CRF-MAT 1"),
     }
+    # Vínculo assistencial (SPEC 2026-11-27 de separação dos perfis): consulta com cada profissional de saúde.
+    for offset, key in enumerate(("doctor", "doctor_real", "psychologist", "nurse")):
+        when = f"2030-02-{10 + offset:02d}T10:00:00"
+        booked = client.post(f"{API}/appointments", json={"patient_id": data["patient"], "professional_id": data[key],
+                                                          "start_time": when})
+        assert booked.status_code == 201, booked.text
+    return data
 
 
 @pytest.fixture(scope="module")
@@ -83,29 +94,38 @@ def test_doctor_prescribes_only_as_self(as_role, world):
     assert doctor.post(f"{API}/prescriptions", json=prescription_body(world, world["psychologist"])).status_code == 403
 
 
-def test_clinical_content_is_restricted_to_demo_clinical_accounts_in_phase_1(as_role, world):
+def test_clinical_content_does_not_depend_on_demo_accounts(as_role, world):
+    """Produção (2026-11-27): a conta comum do médico lê o prontuário como a provisionada; o escopo
+    assistencial decide, não a flag de demonstração."""
     path = f"{API}/patients/{world['patient']}/record"
-    assert as_role("MEDICO", is_demo=False).get(path).status_code == 403
+    assert as_role("MEDICO", is_demo=False).get(path).status_code == 200
     assert as_role("MEDICO").get(path).status_code == 200
     assert as_role("ENFERMAGEM").get(path).status_code == 200
 
 
-def test_patient_role_has_no_patient_data_before_phase_2(as_role, world):
+def test_patient_role_reads_only_its_own_data(as_role, world):
+    """Escopo do próprio paciente (adendo de 2026-11-27): os próprios dados abrem; a busca geral e as
+    listas sem o próprio `patient_id` continuam fechadas. Detalhes em test_patient_isolation.py."""
     patient = as_role("PACIENTE")
-    for path in (f"/patients/{world['patient']}/record", f"/patients/{world['patient']}/vital-signs", "/patients",
-                 "/appointments", f"/billing/patients/{world['patient']}/summary"):
+    for path in (f"/patients/{world['patient']}/record", f"/patients/{world['patient']}/vital-signs",
+                 f"/billing/patients/{world['patient']}/summary"):
+        assert patient.get(f"{API}{path}").status_code == 200, path
+    for path in ("/patients", "/appointments", f"/patients/{world['patient']}/evolutions"):
         assert patient.get(f"{API}{path}").status_code == 403, path
     # A própria caixa de notificações continua disponível.
     assert patient.get(f"{API}/inbox", params={"audience": "PACIENTE",
                                                "recipient_id": world["patient"]}).status_code == 200
 
 
-def test_system_admin_has_no_clinical_or_patient_access(as_role, world):
+def test_admin_has_full_access(as_role, world):
+    """Decisão de 2026-11-27: o ADMIN (ADMIN_SISTEMA) é o único perfil com acesso total."""
     admin = as_role("ADMIN_SISTEMA")
-    for path in (f"/patients/{world['patient']}/record", "/patients", "/prescriptions", "/exam-requests",
-                 "/billing/invoices", "/search?q=ma"):
-        assert admin.get(f"{API}{path}").status_code == 403, path
-    assert admin.get(f"{API}/admin/users/").status_code == 200
+    for path in (f"/patients/{world['patient']}/record", f"/patients/{world['patient']}/evolutions", "/patients",
+                 "/prescriptions", "/exam-requests", "/billing/invoices", "/search?q=ma", "/admin/users/",
+                 "/audit-events", "/alerts/rules", "/dashboards/admin", "/dashboards/pharmacy",
+                 f"/dashboards/patient/{world['patient']}", f"/dashboards/professional/{world['doctor']}",
+                 "/appointments", "/conversations"):
+        assert admin.get(f"{API}{path}").status_code == 200, path
 
 
 @pytest.mark.parametrize("role, method, path, expected", [
@@ -157,7 +177,7 @@ def exam(client, world):
 
 
 @pytest.mark.parametrize("role, is_demo", [
-    ("ADMIN_SISTEMA", True), ("ADMINISTRATIVO", True), ("ADMINISTRATIVO", False), ("FARMACIA", True),
+    ("ADMINISTRATIVO", True), ("ADMINISTRATIVO", False), ("FARMACIA", True),
     ("FARMACIA", False), ("MEDICO", True),  # a matriz não dá relatórios gerenciais ao médico
 ])
 def test_clinical_reports_are_denied(as_role, client_as, world, exam, role, is_demo):
@@ -169,6 +189,10 @@ def test_clinical_reports_are_denied(as_role, client_as, world, exam, role, is_d
             assert "Paciente Matriz" not in response.text
 
 
+def test_admin_generates_clinical_reports(as_role, exam):
+    assert as_role("ADMIN_SISTEMA").get(f"{API}/reports/exames").status_code == 200
+
+
 def test_full_role_still_generates_clinical_reports(client, world, exam):
     # O perfil integral dos testes tem report:clinical; nenhum perfil real tem na Fase 1.
     report = client.get(f"{API}/reports/exames", params={"start": "2026-01-01", "end": "2026-12-31"})
@@ -176,7 +200,7 @@ def test_full_role_still_generates_clinical_reports(client, world, exam):
 
 
 @pytest.mark.parametrize("role, key, expected", [
-    ("ADMINISTRATIVO", "faturas", 200), ("ADMIN_SISTEMA", "faturas", 403), ("FARMACIA", "faturas", 403),
+    ("ADMINISTRATIVO", "faturas", 200), ("ADMIN_SISTEMA", "faturas", 200), ("FARMACIA", "faturas", 403),
     ("FARMACIA", "estoque", 200), ("ADMINISTRATIVO", "estoque", 200), ("ADMIN_SISTEMA", "estoque", 200),
     ("ADMIN_SISTEMA", "auditoria", 200), ("ADMINISTRATIVO", "auditoria", 403), ("FARMACIA", "auditoria", 403),
     ("PACIENTE", "auditoria", 403), ("ADMIN_SISTEMA", "inexistente", 404),
@@ -186,8 +210,7 @@ def test_report_rules_per_report(as_role, role, key, expected):
 
 
 @pytest.mark.parametrize("role, is_demo", [
-    ("ADMINISTRATIVO", True), ("ADMINISTRATIVO", False), ("FARMACIA", True), ("FARMACIA", False),
-    ("MEDICO", False),  # médico sem conta de demonstração: sem conteúdo clínico na Fase 1
+    ("ADMINISTRATIVO", True), ("ADMINISTRATIVO", False),
 ])
 def test_search_hides_the_exam_group(as_role, client_as, exam, role, is_demo):
     response = account_for(as_role, client_as, role, is_demo).get(f"{API}/search", params={"q": exam["sample_code"]})
@@ -198,10 +221,15 @@ def test_search_hides_the_exam_group(as_role, client_as, exam, role, is_demo):
         assert leaked not in str(groups), (role, leaked)
 
 
-@pytest.mark.parametrize("role", ["MEDICO", "ENFERMAGEM", "LABORATORIO", "PROFISSIONAL_SAUDE"])
-def test_clinical_demo_accounts_keep_the_exam_group(as_role, exam, role):
-    groups = {g["key"]: g for g in as_role(role).get(f"{API}/search", params={"q": exam["sample_code"]}).json()["groups"]}
+def test_clinical_demo_accounts_keep_the_exam_group(as_role, exam):
+    groups = {g["key"]: g for g in as_role("MEDICO").get(f"{API}/search", params={"q": exam["sample_code"]}).json()["groups"]}
     assert groups["exames"]["items"][0]["title"] == f"{exam['sample_code']} · {exam['name']}"
+
+
+@pytest.mark.parametrize("role", ["ENFERMAGEM", "LABORATORIO", "PROFISSIONAL_SAUDE", "FARMACIA"])
+def test_global_search_is_closed_to_scoped_profiles(as_role, exam, role):
+    """Separação dos perfis (2026-11-27): a busca global alcança pacientes sem vínculo; fica fechada."""
+    assert as_role(role).get(f"{API}/search", params={"q": exam["sample_code"]}).status_code == 403
 
 
 def _all_audit_events(account):
@@ -216,8 +244,19 @@ def _all_audit_events(account):
             return events, body
 
 
-def test_system_admin_reads_audit_without_clinical_content(as_role, client, world, exam):
+def test_admin_reads_the_full_audit(as_role, world):
     admin = as_role("ADMIN_SISTEMA")
+    full = admin.get(f"{API}/audit-events", params={"patient_id": world["patient"], "limit": 200})
+    assert full.status_code == 200 and "Paciente Matriz" in full.text
+
+
+@pytest.fixture(scope="module")
+def auditor(client_as):
+    return client_as("TESTE_AUDITOR")
+
+
+def test_non_clinical_auditor_reads_audit_without_clinical_content(auditor, client, world, exam):
+    admin = auditor  # leitor da auditoria sem acesso clínico (perfil só de testes)
     patient_id = world["patient"]
     events, _ = _all_audit_events(admin)
     clinical = [e for e in events if e["event_type"] == "EVENTO_CLINICO"]
@@ -260,16 +299,16 @@ def test_system_admin_reads_audit_without_clinical_content(as_role, client, worl
     assert "Paciente Matriz" in full_csv
 
 
-def test_audit_events_for_other_profiles(as_role, world):
-    params = {"patient_id": world["patient"]}
-    assert as_role("PACIENTE").get(f"{API}/audit-events", params=params).status_code == 403
-    assert as_role("ADMINISTRATIVO").get(f"{API}/audit-events", params=params).status_code == 403  # sem audit:read
-    real_doctor = as_role("MEDICO", is_demo=False)
-    assert real_doctor.get(f"{API}/audit-events", params=params).status_code == 403  # sem conteúdo clínico
-    items = real_doctor.get(f"{API}/audit-events").json()["items"]
-    assert items and all(e["patient_id"] is None for e in items if e["event_type"] == "EVENTO_CLINICO")
-    demo_doctor = as_role("MEDICO").get(f"{API}/audit-events", params=params)
-    assert demo_doctor.status_code == 200 and "Paciente Matriz" in demo_doctor.text
+@pytest.mark.parametrize("role, is_demo", [
+    ("PACIENTE", True), ("ADMINISTRATIVO", True), ("MEDICO", True), ("MEDICO", False), ("PROFISSIONAL_SAUDE", True),
+    ("ENFERMAGEM", True), ("LABORATORIO", True), ("FARMACIA", True),
+])
+def test_audit_is_only_for_the_system_admin(as_role, world, role, is_demo):
+    """Menor privilégio (2026-11-27): audit:read só no ADMIN_SISTEMA; eventos, contagens e relatório."""
+    account = as_role(role, is_demo=is_demo)
+    for path in ("/audit-events", "/audit-events/counts", "/reports/auditoria"):
+        assert account.get(f"{API}{path}").status_code == 403, (role, path)
+    assert account.get(f"{API}/audit-events", params={"patient_id": world["patient"]}).status_code == 403
 
 
 def _pdf_text(content: bytes) -> str:
@@ -295,8 +334,8 @@ def _compact(text: str) -> str:
     return "".join(text.split()).casefold()  # a tabela quebra linhas dentro das células
 
 
-def test_audit_pdf_uses_the_same_generalization(as_role, client, world, exam):
-    admin_pdf = as_role("ADMIN_SISTEMA").get(f"{API}/reports/auditoria", params={"format": "pdf"})
+def test_audit_pdf_uses_the_same_generalization(auditor, client, world, exam):
+    admin_pdf = auditor.get(f"{API}/reports/auditoria", params={"format": "pdf"})
     assert admin_pdf.status_code == 200 and admin_pdf.content.startswith(b"%PDF")
     text = _pdf_text(admin_pdf.content)
     compact = _compact(text)
@@ -320,14 +359,14 @@ def test_audit_pdf_uses_the_same_generalization(as_role, client, world, exam):
     assert _compact("Conteúdo omitido") not in full
 
 
-def test_audit_pdf_csv_and_json_share_one_rule(monkeypatch, as_role):
+def test_audit_pdf_csv_and_json_share_one_rule(monkeypatch, auditor):
     # O PDF não tem regra própria: os três formatos passam pela mesma `generalize_row` do router.
     import app.presentation.api.v1.reports.router as reports_router
 
     calls = []
     original = reports_router.generalize_row
     monkeypatch.setattr(reports_router, "generalize_row", lambda row: calls.append(1) or original(row))
-    admin = as_role("ADMIN_SISTEMA")
+    admin = auditor
     for fmt in ("json", "csv", "pdf"):
         calls.clear()
         assert admin.get(f"{API}/reports/auditoria", params={"format": fmt}).status_code == 200

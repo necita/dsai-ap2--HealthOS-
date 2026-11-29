@@ -59,7 +59,7 @@ def test_every_report_has_its_own_rule_and_clinical_reports_have_no_real_role():
         rule = rule_for("GET", REPORT_PATH, {"report_key": key})
         assert rule.clinical and rule.permission == "report:clinical", key
     holders = {code for code, role in ROLES.items() if "report:clinical" in role.permissions}
-    assert holders <= {"TESTE_INTEGRAL"}  # só o perfil integral do conftest
+    assert holders <= {"TESTE_INTEGRAL", "ADMIN_SISTEMA"}  # perfil integral do conftest e o ADMIN (acesso total)
     assert rule_for("GET", REPORT_PATH, {"report_key": "inexistente"}).permission == "report:read"  # 404 no caso de uso
     assert rule_for("GET", REPORT_PATH, {"report_key": "faturas"}).permission == "finance:read"
 
@@ -77,7 +77,7 @@ def test_search_groups_by_role():
     assert excluded_groups(ctx("ADMINISTRATIVO")) == {"exames"}
     assert excluded_groups(ctx("FARMACIA")) == {"exames", "faturas"}
     assert excluded_groups(ctx("MEDICO")) == {"faturas"}
-    assert excluded_groups(ctx("MEDICO", demo=False)) == {"exames", "faturas"}
+    assert excluded_groups(ctx("MEDICO", demo=False)) == {"faturas"}  # produção: conta comum igual à provisionada
     assert excluded_groups(ctx("LABORATORIO")) == {"faturas"}
 
 

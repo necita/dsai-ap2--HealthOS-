@@ -13,7 +13,8 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     DEBUG: bool = False
-    # Quando verdadeiro, o startup popula o banco com dados fictícios (idempotente).
+    # Quando verdadeiro, o startup popula o banco com dados sintéticos (idempotente). Só fora de
+    # produção: em ENVIRONMENT=production a aplicação não inicia com ele ligado.
     SEED_DEMO_DATA: bool = False
     # Intervalo da avaliação automática de alertas (0 desliga; a rota /alerts/evaluate continua disponível).
     ALERT_EVALUATION_INTERVAL_MINUTES: int = 15
@@ -28,6 +29,11 @@ class Settings(BaseSettings):
     # --- Autenticação e controle de acesso (ADR-031) ---------------------------------------
     # "production" desliga /docs, /redoc e /openapi.json.
     ENVIRONMENT: Literal["development", "production"] = "development"
+    # Proxies confiáveis à frente da aplicação (0 a 3). 0 (padrão): o X-Forwarded-For é ignorado e, em
+    # produção, o limite de login por IP fica desligado. N > 0: o IP do cliente é o N-ésimo endereço a
+    # partir do fim do X-Forwarded-For (o que o último proxy confiável acrescentou); ligar só depois de
+    # confirmar quantos proxies o provedor acrescenta (README, "Proxy e limite de tentativas").
+    TRUSTED_PROXY_COUNT: int = 0
     SESSION_IDLE_MINUTES: int = 30
     SESSION_ABSOLUTE_HOURS: int = 8
     # "auto": cookie Secure quando a requisição chega por HTTPS.
@@ -35,20 +41,18 @@ class Settings(BaseSettings):
     # Origens extras aceitas em requisições que alteram dados (separadas por vírgula). A própria
     # origem do sistema é sempre aceita. Nunca "*".
     ALLOWED_ORIGINS: str = ""
-    # Contas fictícias de demonstração: só são criadas quando a senha existe no ambiente.
+    # Contas institucionais provisionadas pelo ambiente (uma por perfil; flag is_demo no perfil de
+    # acesso): criadas só quando a senha existe no ambiente, que também é a fonte da senha delas.
     DEMO_ACCOUNTS_PASSWORD: Optional[str] = None
     DEMO_ADMIN_PASSWORD: Optional[str] = None
-    # Demonstração somente leitura: contas de demonstração (is_demo, gravado no perfil de acesso)
-    # recebem 403 em POST, PUT, PATCH e DELETE, exceto logout. Contas operacionais não são afetadas.
-    # Padrão seguro: ligado. Desligar (False) só localmente, para exercitar o fluxo completo.
-    DEMO_READ_ONLY: bool = True
-    # Escopo por paciente e por setor (Fase 2). Desligado, as rotas de conteúdo clínico ficam
-    # restritas às contas de demonstração clínicas. Ligar exige a Fase 2 implementada.
-    PATIENT_SCOPE_ENFORCED: bool = False
+    # MODO DE DEMONSTRAÇÃO (opcional, só fora de produção): contas provisionadas recebem 403 em POST,
+    # PUT, PATCH e DELETE, exceto logout. Padrão desligado; em ENVIRONMENT=production a aplicação não
+    # inicia com ele ligado (produção opera normalmente, com a autorização de cada perfil).
+    DEMO_READ_ONLY: bool = False
 
     # --- Cadastro público e recuperação de senha (SPEC 2026-11-27) -------------------------
-    # Cadastro público de Paciente ou Médico: a conta nasce pendente, sem perfil. Padrão seguro:
-    # desligado. Em produção só pode ser ligado com DEMO_READ_ONLY=true (ambiente de demonstração).
+    # Cadastro público de Paciente ou Médico: a conta nasce pendente, sem perfil, e só entra depois da
+    # aprovação do administrador do sistema. Padrão seguro: desligado.
     PUBLIC_SIGNUP_ENABLED: bool = False
     # E-mail: "disabled" (não envia), "memory" (testes e uso local; recusado em produção) ou
     # "mailtrap_sandbox" (API HTTPS do Email Sandbox do Mailtrap; as mensagens ficam numa caixa de

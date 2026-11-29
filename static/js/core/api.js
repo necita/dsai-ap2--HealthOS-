@@ -6,7 +6,7 @@ export const API_BASE = `${window.location.origin}/api/v1`;
 export const CSRF_HEADER = { 'X-HealthOS-Request': '1' };
 
 // Navegação isolada num objeto para os testes observarem o redirecionamento sem um navegador real.
-export const browser = { go: url => window.location.assign(url) };
+export const browser = { go: url => window.location.assign(url), replace: url => window.location.replace(url) };
 
 function formatErrorDetail(detail) {
     if (Array.isArray(detail)) {

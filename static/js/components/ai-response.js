@@ -10,11 +10,11 @@ export const FEATURE_LABELS = {
     CHAT: 'Conversa',
 };
 
-/** Selo do provedor: deixa claro quando as respostas vêm de regras de demonstração. */
+/** Selo do provedor: deixa claro quando as respostas vêm de regras fixas (sem modelo de linguagem). */
 export function providerBadge(status) {
     return status.demo_mode
         ? `<span class="flag flag-attention" title="Respostas geradas por regras fixas, sem modelo de linguagem">
-               <i class="fas fa-flask" aria-hidden="true"></i>Modo demonstração</span>`
+               <i class="fas fa-flask" aria-hidden="true"></i>Respostas por regras</span>`
         : `<span class="flag flag-normal" title="Modelo ${escapeHtml(status.model)}">
                <i class="fas fa-robot" aria-hidden="true"></i>IA: ${escapeHtml(status.model)}</span>`;
 }

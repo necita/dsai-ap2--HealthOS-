@@ -29,7 +29,6 @@ TEST_ADMIN_EMAIL = "admin.demo@healthos.example"
 TEST_ADMIN_PASSWORD = "Admin-Testes-2026"
 os.environ["DEMO_ADMIN_PASSWORD"] = TEST_ADMIN_PASSWORD
 os.environ.pop("DEMO_ACCOUNTS_PASSWORD", None)
-os.environ["PATIENT_SCOPE_ENFORCED"] = "False"
 # Os testes herdados escrevem com contas de demonstração; o modo somente leitura é ligado nos
 # próprios testes (tests/api/test_demo_read_only.py).
 os.environ["DEMO_READ_ONLY"] = "False"
@@ -46,6 +45,11 @@ TEST_ROLE = "TESTE_INTEGRAL"
 _catalog.ROLES[TEST_ROLE] = _catalog.RoleDefinition(
     TEST_ROLE, "Perfil integral (só testes automatizados)", frozenset(_catalog.PERMISSIONS),
     clinical=True, link_rule="any")
+# Auditor sem conteúdo clínico (só testes): nenhum perfil real lê a auditoria sem acesso clínico hoje,
+# mas a generalização dos eventos continua no código (audit_redaction) e precisa de cobertura.
+AUDITOR_ROLE = "TESTE_AUDITOR"
+_catalog.ROLES[AUDITOR_ROLE] = _catalog.RoleDefinition(
+    AUDITOR_ROLE, "Auditor sem conteúdo clínico (só testes)", frozenset({"audit:read", "report:read"}))
 
 from app.infrastructure.persistence.models.user_model import Base
 import main  # noqa: F401 - registra todos os modelos no metadata

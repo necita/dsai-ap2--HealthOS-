@@ -82,7 +82,7 @@ test("resposta da IA: texto escapado, alerta de urgência, registros e aviso", a
     assert.match(box.querySelector("[role=alert]").textContent, /192/);
     assert.match(box.querySelector("details").textContent, /Registros consultados \(1\)/);
     assert.match(box.textContent, /não substituem avaliação profissional/);
-    assert.match(providerBadge({ demo_mode: true, model: "x" }), /Modo demonstração/);
+    assert.match(providerBadge({ demo_mode: true, model: "x" }), /Respostas por regras/);
 });
 
 test("destaque da busca não injeta HTML e não quebra entidades", async () => {
