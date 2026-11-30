@@ -2,17 +2,28 @@
 
 Sistema de gerenciamento para serviços de saúde desenvolvido como atividade acadêmica.
 
-## 🚀 Aplicação Online
+## 🚀 Aplicações Online
 
-Acesse a aplicação:
+### HealthOS — AP1
 
-**[HealthOS — Aplicação Online](https://dsai-ap1-healthos.onrender.com/)**
+🚀 [Acessar HealthOS AP1](https://mylena1408-dsai-ap1-healthos.onrender.com)
+
+### HealthOS — AP2
+
+🚀 [Acessar HealthOS AP2](https://dsai-ap2-healthos.onrender.com)
 
 ## 📚 Documentação da API
 
-A documentação interativa da API pode ser acessada pelo Swagger:
+### AP1
 
-**[Swagger / OpenAPI](https://dsai-ap1-healthos.onrender.com/docs)**
+[Swagger / OpenAPI — AP1](https://mylena1408-dsai-ap1-healthos.onrender.com/docs)
+
+### AP2
+
+[Swagger / OpenAPI — AP2](https://dsai-ap2-healthos.onrender.com/docs)
+
+🔒 A documentação da AP2 exige autenticação de Administrador e depende da publicação da correção da API.
+
 
 ## 🛠️ Tecnologias
 
