@@ -2,17 +2,47 @@
 
 Sistema de gerenciamento para serviços de saúde desenvolvido como atividade acadêmica.
 
-## 🚀 Aplicação Online
+## 🚀 Aplicações Online
 
-Acesse a aplicação:
+### AP1 — HealthOS
 
-**[HealthOS — Aplicação Online](https://dsai-ap1-healthos.onrender.com/)**
+🟢 Aplicação online
+
+**[Acessar HealthOS AP1 ↗](https://mylena1408-dsai-ap1-healthos.onrender.com)**
+
+---
+
+### AP2 — HealthOS
+
+🟢 Aplicação online
+
+**[Acessar HealthOS AP2 ↗](https://dsai-ap2-healthos.onrender.com)**
+
+---
+
+Os dois ambientes são independentes: cada um tem serviço, banco de dados e configuração próprios.
+A AP2 exige login. No plano gratuito do Render, o primeiro acesso depois de um período sem uso pode
+levar cerca de um minuto.
 
 ## 📚 Documentação da API
 
-A documentação interativa da API pode ser acessada pelo Swagger:
+### AP1 — HealthOS
 
-**[Swagger / OpenAPI](https://dsai-ap1-healthos.onrender.com/docs)**
+**[Swagger / OpenAPI — AP1 ↗](https://mylena1408-dsai-ap1-healthos.onrender.com/docs)**
+
+Acesso público: a versão da AP1 não tem autenticação.
+
+---
+
+### AP2 — HealthOS
+
+**[Swagger / OpenAPI — AP2 ↗](https://dsai-ap2-healthos.onrender.com/docs)** 🔒 Exigirá login de Administrador
+
+* **Situação em 30/11/2026: ainda indisponível (responde 404).** A versão publicada da AP2 desliga a
+  documentação em produção. A correção que a libera somente para o perfil Administrador está na
+  branch `fix/documentacao-api-producao` e ainda não foi publicada.
+* Até lá, a documentação da AP2 pode ser consultada executando a aplicação localmente
+  (`http://127.0.0.1:8000/docs`).
 
 ## 🛠️ Tecnologias
 
