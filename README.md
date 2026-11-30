@@ -4,8 +4,26 @@ Sistema de gerenciamento para serviços de saúde desenvolvido como atividade ac
 
 ## 🚀 Aplicação Online
 
-O HealthOS AP2 ainda não foi publicado. O endereço do serviço próprio do AP2 será incluído aqui
-depois da primeira publicação (o serviço do AP1 não é usado por esta versão).
+**[HealthOS AP2 — https://dsai-ap2-healthos.onrender.com](https://dsai-ap2-healthos.onrender.com)**
+(serviço `dsai-ap2-healthos`, publicado a partir da branch `feature/autenticacao-controle-acesso`;
+acesso somente com login).
+
+O código herdado do AP1 tem publicação própria e independente, com banco separado. A identificação
+dos ambientes e as regras de isolamento estão em [`docs/AMBIENTES.md`](docs/AMBIENTES.md).
+
+## 📖 Documentação
+
+| Documento | Conteúdo |
+|---|---|
+| [`docs/AMBIENTES.md`](docs/AMBIENTES.md) | AP1 e AP2: repositórios, serviços, bancos e isolamento |
+| [`docs/DEPLOY_RENDER.md`](docs/DEPLOY_RENDER.md) | Configuração no Render, variáveis, deploy e diagnóstico |
+| [`docs/BANCO_DE_DADOS.md`](docs/BANCO_DE_DADOS.md) | Conexão, tabelas, efeitos da inicialização e backup |
+| [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | Autenticação, autorização e limitações |
+| [`docs/FUNCIONALIDADES.md`](docs/FUNCIONALIDADES.md) | O que cada versão entrega e o que está planejado |
+| [`docs/HISTORICO_TECNICO.md`](docs/HISTORICO_TECNICO.md) | Evolução da AP2 e problemas resolvidos |
+| [`docs/MODULOS.md`](docs/MODULOS.md) | Regras de negócio de cada módulo |
+| [`docs/DECISOES.md`](docs/DECISOES.md) | Decisões arquiteturais (ADRs) |
+| [`AGENTS.md`](AGENTS.md) | Regras de trabalho na AP2 (herança, processo, banco descartável) |
 
 ## 📚 Documentação da API
 
