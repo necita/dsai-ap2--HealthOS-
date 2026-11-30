@@ -1,6 +1,7 @@
 from fastapi import Depends, FastAPI, HTTPException, Path, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import os
 from datetime import datetime, time, timedelta
@@ -45,7 +46,7 @@ from config.settings import settings
 from app.infrastructure.seed.demo_seed import seed_demo_data
 from app.infrastructure.seed.access_catalog import ensure_access_catalog, ensure_demo_accounts
 from app.infrastructure.security.passwords import UNUSABLE_PASSWORD
-from app.presentation.api.security import authorize, production_config_problems
+from app.presentation.api.security import authorize, optional_context, production_config_problems
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -89,10 +90,11 @@ app = FastAPI(
     title="HealthOS - Sistema Integrado de Gestão Hospitalar",
     description="Plataforma de gestão de saúde com Arquitetura Limpa",
     version=APP_VERSION,
-    # RS-14: documentação da API desligada em produção.
-    docs_url=None if _PRODUCTION else "/docs",
-    redoc_url=None if _PRODUCTION else "/redoc",
-    openapi_url=None if _PRODUCTION else "/openapi.json",
+    # RS-14: as rotas padrão ficam desligadas; /docs, /redoc e /openapi.json são registradas
+    # abaixo e, em produção, só respondem a uma sessão com `system:admin`.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 @app.on_event("startup")
@@ -320,8 +322,45 @@ async def read_page(page: str = Path(..., pattern=r"^[a-z][a-z0-9-]*$")):
         raise HTTPException(status_code=404, detail="Página não encontrada.")
     return FileResponse(file_path)
 
-# Rota para a documentação (opcional, o FastAPI já cria /docs, mas podemos criar um alias).
-# Em produção /docs não existe (RS-14), então o atalho também não é registrado.
+# Documentação da API (RS-14). Fora de produção é aberta, como antes. Em produção exige sessão com
+# `system:admin` (perfil ADMIN_SISTEMA): sem sessão, as páginas levam ao /login e o schema responde
+# 401; outros perfis recebem 403. A documentação não dá acesso a nada: cada rota da API continua
+# com a própria autorização. O ReDoc fica numa versão fixa: a tag `redoc@next`, padrão do FastAPI
+# 0.115, passou a apontar para a 3.0 (módulo ES), que deixa a página em branco.
+DOCS_PERMISSION = "system:admin"
+REDOC_JS_URL = "https://cdn.jsdelivr.net/npm/redoc@2.5.0/bundles/redoc.standalone.js"
+
+
+def _docs_denial(context, page: bool):
+    """Recusa de acesso à documentação, ou None quando liberada."""
+    if settings.ENVIRONMENT != "production" or (context is not None and context.can(DOCS_PERMISSION)):
+        return None
+    if context is None:
+        if page:
+            return RedirectResponse("/login", status_code=303)
+        raise HTTPException(status_code=401, detail="Sessão ausente ou expirada. Faça login.")
+    raise HTTPException(status_code=403, detail="Seu perfil não permite esta operação.")
+
+
+@app.get("/openapi.json", include_in_schema=False)
+async def openapi_schema(context=Depends(optional_context)):
+    _docs_denial(context, page=False)
+    return JSONResponse(app.openapi())
+
+
+@app.get("/docs", include_in_schema=False)
+async def swagger_docs(context=Depends(optional_context)):
+    return _docs_denial(context, page=True) or get_swagger_ui_html(
+        openapi_url="/openapi.json", title=f"{app.title} - Swagger UI")
+
+
+@app.get("/redoc", include_in_schema=False)
+async def redoc_docs(context=Depends(optional_context)):
+    return _docs_denial(context, page=True) or get_redoc_html(
+        openapi_url="/openapi.json", title=f"{app.title} - ReDoc", redoc_js_url=REDOC_JS_URL)
+
+
+# Atalho local para o Swagger; em produção não é registrado.
 if not _PRODUCTION:
     @app.get("/docs-link", include_in_schema=False)
     async def docs_link():

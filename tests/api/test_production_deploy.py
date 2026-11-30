@@ -298,11 +298,70 @@ def _import_main(tmp_path, **env) -> subprocess.CompletedProcess:
 PRODUCTION_ENV = {"ENVIRONMENT": "production", "ALLOWED_ORIGINS": PUBLIC_ORIGIN, "COOKIE_SECURE": "true"}
 
 
-def test_production_disables_interactive_docs(tmp_path):
+def test_production_replaces_the_open_docs_with_protected_routes(tmp_path):
+    """Em produção as rotas padrão do FastAPI (abertas) não existem; só as protegidas por RS-14."""
     result = _import_main(tmp_path, **PRODUCTION_ENV)
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "None None None []"
+    assert result.stdout.strip() == "None None None ['/docs', '/openapi.json', '/redoc']"
     assert not (tmp_path / "nao-usado.db").exists()  # só importa: nenhum banco é criado
+
+
+DOC_PAGES = ("/docs", "/redoc")
+
+
+def test_production_docs_send_anonymous_visitors_to_login(production, anonymous):
+    for path in DOC_PAGES:
+        response = anonymous.get(path, follow_redirects=False)
+        assert response.status_code == 303, path
+        assert response.headers["location"] == "/login"
+    schema = anonymous.get("/openapi.json")
+    assert schema.status_code == 401
+    assert "paths" not in schema.text
+
+
+def _enable_production(monkeypatch):
+    """Liga a produção depois do login: o cookie Secure de produção não volta pelo http do TestClient."""
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+
+
+@pytest.mark.parametrize("role, links", [("ADMINISTRATIVO", {"sector": "ADMINISTRACAO"}),
+                                         ("FARMACIA", {"sector": "FARMACIA"})])
+def test_production_docs_refuse_profiles_without_system_admin(monkeypatch, client_as, role, links):
+    profile = client_as(role, is_demo=False, **links)
+    _enable_production(monkeypatch)
+    for path in (*DOC_PAGES, "/openapi.json"):
+        response = profile.get(path, follow_redirects=False)
+        assert response.status_code == 403, (role, path)
+        assert "paths" not in response.text
+
+
+def test_production_docs_open_for_the_administrator(monkeypatch, admin_client):
+    _enable_production(monkeypatch)
+    schema = admin_client.get("/openapi.json")
+    assert schema.status_code == 200
+    body = schema.json()
+    assert "/api/v1/auth/login" in body["paths"] and body["components"]["schemas"]
+    assert schema.headers["cache-control"] == "no-store"
+    swagger = admin_client.get("/docs")
+    assert swagger.status_code == 200 and "swagger-ui" in swagger.text and "/openapi.json" in swagger.text
+    redoc = admin_client.get("/redoc")
+    assert redoc.status_code == 200 and "redoc@2.5.0" in redoc.text and "redoc@next" not in redoc.text
+
+
+def test_production_docs_schema_carries_no_secret(monkeypatch, admin_client):
+    _enable_production(monkeypatch)
+    response = admin_client.get("/openapi.json")
+    assert response.status_code == 200
+    text = response.text
+    for secret in (settings.SECRET_KEY, settings.DATABASE_URL):
+        assert secret and secret not in text
+
+
+def test_development_keeps_the_docs_open(anonymous):
+    assert settings.ENVIRONMENT == "development"
+    assert anonymous.get("/openapi.json").status_code == 200
+    for path in DOC_PAGES:
+        assert anonymous.get(path).status_code == 200, path
 
 
 def test_production_starts_on_render_through_the_published_command(tmp_path):

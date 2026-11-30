@@ -169,8 +169,11 @@ def test_production_does_not_depend_on_demo_settings():
 
 
 def test_documentation_follows_the_environment():
-    # Os testes rodam em "development"; em produção (ENVIRONMENT=production) as três URLs ficam None.
-    assert main._PRODUCTION is False and main.app.docs_url == "/docs" and main.app.openapi_url == "/openapi.json"
+    # As rotas padrão do FastAPI ficam desligadas; /docs, /redoc e /openapi.json são rotas próprias,
+    # abertas em "development" (os testes) e só para `system:admin` em produção (RS-14).
+    paths = {getattr(route, "path", "") for route in main.app.routes}
+    assert main._PRODUCTION is False and main.app.docs_url is None and main.app.openapi_url is None
+    assert {"/docs", "/redoc", "/openapi.json"} <= paths
 
 
 def test_actions_are_audited_with_the_session_author(client, db_rows, fake_cpf):
