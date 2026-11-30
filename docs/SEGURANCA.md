@@ -42,7 +42,8 @@ e adendos de 27/11/2026).
 | Página inicial | `GET /` valida a sessão no servidor e responde 303 para `/login` sem sessão válida |
 | Cabeçalhos | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`; `Cache-Control: no-store` na API e nas páginas, `no-cache` em `/static` |
 | CORS | Desligado por padrão; só origens explícitas de `ALLOWED_ORIGINS`, nunca `*` com credenciais |
-| Produção | `ENVIRONMENT=production` desliga a documentação da API e recusa configuração insegura (ver [`DEPLOY_RENDER.md`](DEPLOY_RENDER.md#verificações-de-produção-a-aplicação-não-inicia-se-alguma-falhar)) |
+| Produção | `ENVIRONMENT=production` recusa configuração insegura (ver [`DEPLOY_RENDER.md`](DEPLOY_RENDER.md#verificações-de-produção-a-aplicação-não-inicia-se-alguma-falhar)) e restringe a documentação da API (próxima linha) |
+| Documentação da API | Versão publicada (`c5edfe2`): `/docs`, `/redoc` e `/openapi.json` desligados em produção. Correção `3ffc904` (ADR-032), ainda não publicada: só para sessão com `system:admin`; sem sessão, redireciona para `/login` (páginas) ou responde 401 (schema); outros perfis recebem 403 |
 
 Perfis: administrador do sistema (código `ADMIN_SISTEMA`), `MEDICO`, `PROFISSIONAL_SAUDE`, `ENFERMAGEM`, `LABORATORIO`, `FARMACIA`,
 `ADMINISTRATIVO` e `PACIENTE`. O catálogo de permissões fica no código

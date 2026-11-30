@@ -22,7 +22,7 @@ variável. Resumo:
 
 | Variável | Origem do valor | Finalidade |
 |---|---|---|
-| `ENVIRONMENT` | `production` (render.yaml) | Liga as verificações de produção e desliga `/docs`, `/redoc` e `/openapi.json` |
+| `ENVIRONMENT` | `production` (render.yaml) | Liga as verificações de produção e restringe `/docs`, `/redoc` e `/openapi.json`: desligados em `c5edfe2`; só para o administrador a partir de `3ffc904` (ADR-032) |
 | `ALLOWED_ORIGINS` | Painel (`sync: false`) | Endereço público `https://` do serviço; única origem aceita em requisições que alteram dados |
 | `COOKIE_SECURE` | `true` (render.yaml) | Cookie de sessão marcado como Secure |
 | `DATABASE_URL` | Painel (`sync: false`) | PostgreSQL do Supabase do AP2 |

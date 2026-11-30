@@ -4,12 +4,27 @@ Sistema de gerenciamento para serviços de saúde desenvolvido como atividade ac
 
 ## 🚀 Aplicação Online
 
-**[HealthOS AP2 — https://dsai-ap2-healthos.onrender.com](https://dsai-ap2-healthos.onrender.com)**
-(serviço `dsai-ap2-healthos`, publicado a partir da branch `feature/autenticacao-controle-acesso`;
-acesso somente com login).
+Os dois ambientes são independentes: cada um tem serviço, banco de dados e configuração próprios no
+Render. Detalhes e regras de isolamento em [`docs/AMBIENTES.md`](docs/AMBIENTES.md).
 
-O código herdado do AP1 tem publicação própria e independente, com banco separado. A identificação
-dos ambientes e as regras de isolamento estão em [`docs/AMBIENTES.md`](docs/AMBIENTES.md).
+### HealthOS AP1 — Aplicação Online
+
+* **Aplicação:** https://mylena1408-dsai-ap1-healthos.onrender.com
+* **Swagger:** https://mylena1408-dsai-ap1-healthos.onrender.com/docs
+* **Repositório original:** https://github.com/Mylena1408/dsai-ap1--HealthOS-
+* Sem login: o perfil é escolhido no navegador (versão da AP1, sem autenticação).
+
+### HealthOS AP2 — Aplicação Online
+
+* **Aplicação:** https://dsai-ap2-healthos.onrender.com
+* **Swagger:** https://dsai-ap2-healthos.onrender.com/docs — **indisponível (404)** até a
+  publicação da correção; depois, só com login de administrador (ver "Documentação da API da AP2")
+* **Repositório:** https://github.com/necita/dsai-ap2--HealthOS- (branch
+  `feature/autenticacao-controle-acesso`, origem da publicação)
+* Acesso somente com login: quem não está autenticado é redirecionado para `/login`.
+
+No plano gratuito do Render, os serviços hibernam quando ficam sem uso. O primeiro acesso depois
+disso pode levar cerca de um minuto.
 
 ## 📖 Documentação
 
@@ -27,8 +42,27 @@ dos ambientes e as regras de isolamento estão em [`docs/AMBIENTES.md`](docs/AMB
 
 ## 📚 Documentação da API
 
-A documentação interativa (Swagger em `/docs`, ReDoc em `/redoc`) existe só na execução local.
-Em produção (`ENVIRONMENT=production`) ela é desligada, junto com `/openapi.json`.
+### Documentação da API da AP1
+
+* **Swagger:** https://mylena1408-dsai-ap1-healthos.onrender.com/docs
+* **Especificação OpenAPI:** https://mylena1408-dsai-ap1-healthos.onrender.com/openapi.json
+* **ReDoc:** https://mylena1408-dsai-ap1-healthos.onrender.com/redoc — no momento a página abre em
+  branco: o FastAPI carrega o ReDoc pela tag `redoc@next`, que hoje aponta para uma versão 3.0
+  incompatível com a página. Use o Swagger.
+
+### Documentação da API da AP2
+
+* **Swagger:** https://dsai-ap2-healthos.onrender.com/docs
+* **Especificação OpenAPI:** https://dsai-ap2-healthos.onrender.com/openapi.json
+* **ReDoc:** https://dsai-ap2-healthos.onrender.com/redoc
+* **Situação atual (30/11/2026):** os três endereços respondem 404. A versão publicada desliga a
+  documentação em produção (requisito RS-14). A correção (commit `3ffc904`, branch
+  `fix/documentacao-api-producao`, ADR-032) ainda não foi publicada. Ela libera a documentação em
+  produção só para o perfil Administrador (permissão `system:admin`):
+  sem login, `/docs` e `/redoc` levam ao `/login` e `/openapi.json` responde 401; outros perfis
+  recebem 403. Os endpoints da API continuam com a própria autorização.
+* Até a publicação, consulte localmente: execute a AP2 (seção "Executando localmente") e abra
+  http://127.0.0.1:8000/docs.
 
 ## 🛠️ Tecnologias
 
