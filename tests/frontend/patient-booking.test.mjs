@@ -21,8 +21,12 @@ const slot = (day, hh, mm) => ({ start_time: `${day}T${hh}:${mm}:00`, end_time: 
 const DOCTORS = [
     { id: "doc1", full_name: "Dra. Fictícia Um", specialty_name: "Clínica Geral" },
     { id: "doc2", full_name: "Dr. Fictício Dois", specialty_name: "Cardiologia" },
+    // Vinculados a Farmácia Clínica: nunca oferecidos no agendamento do paciente.
+    { id: "doc3", full_name: "Dr. Fictício Farmácia", specialty_name: "Farmácia Clínica" },
+    { id: "doc4", full_name: "Dra. Fictícia Farmácia", specialty_name: " farmacia clinica" },
 ];
-const SPECIALTIES = [{ id: "s1", name: "Clínica Geral" }, { id: "s2", name: "Cardiologia" }, { id: "s3", name: "Pediatria" }];
+const SPECIALTIES = [{ id: "s1", name: "Clínica Geral" }, { id: "s2", name: "Cardiologia" }, { id: "s3", name: "Pediatria" },
+                     { id: "s4", name: "Farmácia Clínica" }];
 const state = {
     doctors: DOCTORS,
     availability: { doc1: [slot(D1, "08", "00"), slot(D1, "08", "30"), slot(D2, "09", "00")], doc2: [] },
@@ -97,6 +101,47 @@ test("especialidades do catálogo; a escolhida filtra os médicos", () => {
     assert.match($("booking-doctor").textContent, new RegExp(page.NO_DOCTORS_IN_SPECIALTY));
     pick("");
     assert.equal([...$("booking-doctor").options].filter(o => o.value).length, 2);
+});
+
+test("Farmácia Clínica não aparece na seleção de especialidade do paciente", () => {
+    const options = [...$("booking-specialty").options].map(o => o.textContent);
+    assert.ok(!options.some(text => /farm[aá]cia cl[ií]nica/i.test(text)), options.join(", "));
+    // Variações de escrita também ficam de fora; as demais especialidades continuam.
+    for (const name of ["Farmácia Clínica", "farmacia clinica", "  FARMÁCIA CLÍNICA "]) {
+        assert.equal(page.isBookableSpecialty(name), false, name);
+    }
+    for (const name of ["Cardiologia", "Clínica Geral", "Farmácia", "Pediatria"]) {
+        assert.equal(page.isBookableSpecialty(name), true, name);
+    }
+});
+
+test("médicos de Farmácia Clínica não aparecem em Todas as especialidades", () => {
+    const pick = value => { $("booking-specialty").value = value; $("booking-specialty").dispatchEvent(new env.window.Event("change")); };
+    pick("");
+    const ids = [...$("booking-doctor").options].map(o => o.value).filter(Boolean);
+    assert.deepEqual(ids.sort(), ["doc1", "doc2"]);
+    assert.doesNotMatch($("booking-doctor").textContent, /Farmácia/);
+});
+
+test("com uma especialidade escolhida, só os médicos ativos dela; Farmácia Clínica nunca", () => {
+    const pick = value => { $("booking-specialty").value = value; $("booking-specialty").dispatchEvent(new env.window.Event("change")); };
+    const offered = () => [...$("booking-doctor").options].map(o => o.value).filter(Boolean);
+    pick("Clínica Geral");
+    assert.deepEqual(offered(), ["doc1"]);
+    pick("Cardiologia");
+    assert.deepEqual(offered(), ["doc2"]);
+    for (const value of ["Clínica Geral", "Cardiologia", "Pediatria", ""]) {
+        pick(value);
+        assert.ok(!offered().some(id => id === "doc3" || id === "doc4"), value);
+    }
+    assert.equal(page.isBookableDoctor({ specialty_name: "Farmácia Clínica" }), false);
+    assert.equal(page.isBookableDoctor({ specialty_name: null }), true);  // sem especialidade continua
+    pick("");
+});
+
+test("o filtro é só da tela do paciente: a tela de profissionais não o usa", () => {
+    const admin = readFileSync(new URL("../../static/js/pages/professionals.js", import.meta.url), "utf-8");
+    assert.doesNotMatch(admin, /isBookableSpecialty|isBookableDoctor|HIDDEN_SPECIALTIES|patient-booking/);
 });
 
 test("médico sem horários mostra mensagem clara", async () => {
