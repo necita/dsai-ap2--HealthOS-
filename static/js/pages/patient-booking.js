@@ -11,6 +11,15 @@ import { freeSlotsForPatient } from './portal-care.js';
 
 export const DAYS_AHEAD = 14;
 export const NO_DOCTORS = 'Nenhum médico disponível para agendamento no momento.';
+// Especialidades fora do agendamento do paciente: não aparecem na seleção e os médicos vinculados a
+// elas não são oferecidos, nem em "Todas as especialidades" (só nesta tela; o cadastro e as telas
+// administrativas não mudam). Comparação sem acentos, maiúsculas ou espaços nas pontas.
+export const HIDDEN_SPECIALTIES = ['Farmácia Clínica'];
+const normalize = name => String(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const HIDDEN = new Set(HIDDEN_SPECIALTIES.map(normalize));
+export const isBookableSpecialty = name => Boolean(name) && !HIDDEN.has(normalize(name));
+/** Médico oferecido ao paciente: sem especialidade ou com especialidade agendável. */
+export const isBookableDoctor = doctor => !doctor.specialty_name || isBookableSpecialty(doctor.specialty_name);
 export const NO_DOCTORS_IN_SPECIALTY = 'Nenhum médico ativo nesta especialidade.';
 export const NO_SLOTS =`Este médico não tem horários livres nos próximos ${DAYS_AHEAD} dias. Escolha outro médico.`;
 
@@ -73,14 +82,15 @@ export async function loadDoctors() {
             apiCall('/professionals?professional_type=MEDICO&status=ATIVO&limit=100'),
             apiCall('/specialties').catch(() => []),
         ]);
-        state.doctors = page.items;
+        state.doctors = page.items.filter(isBookableDoctor);
         specialties = catalog.map(s => s.name);
     } catch (err) {
         state.doctors = [];
         showResult($('booking-result'), `Não foi possível carregar os médicos: ${err.message}`, false);
     }
     // Especialidades do catálogo e as que aparecem nos médicos (sem duplicar), em ordem alfabética.
-    specialties = [...new Set([...specialties, ...state.doctors.map(d => d.specialty_name).filter(Boolean)])]
+    specialties = [...new Set([...specialties, ...state.doctors.map(d => d.specialty_name)])]
+        .filter(isBookableSpecialty)
         .sort((a, b) => a.localeCompare(b, 'pt-BR'));
     $('booking-specialty').innerHTML = '<option value="">Todas as especialidades</option>'
         + specialties.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
