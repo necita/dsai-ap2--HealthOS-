@@ -53,3 +53,10 @@ test("sem atalho para o prontuário completo (evoluções e linha do tempo são 
     assert.doesNotMatch(env.document.getElementById("board").textContent, /Abrir prontuário completo/);
     assert.equal([...env.document.querySelectorAll("#board a")].filter(a => a.href.includes("/app/prontuario")).length, 0);
 });
+
+test("atalho em destaque para agendar consulta no painel do próprio paciente", () => {
+    const link = env.document.querySelector("#board [data-booking-link]");
+    assert.ok(link, "botão Agendar consulta");
+    assert.equal(link.getAttribute("href"), "/app/agendar");
+    assert.match(link.textContent, /Agendar consulta/);
+});

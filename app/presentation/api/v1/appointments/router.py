@@ -2,19 +2,23 @@ from datetime import date, datetime, time
 from typing import Optional
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.dtos.appointment_dto import (
     AppointmentCancelDTO, AppointmentCompleteDTO, AppointmentCreateDTO, AppointmentRescheduleDTO,
-    AppointmentResponseDTO, AvailableSlotDTO,
+    AppointmentResponseDTO, AvailableSlotDTO, PatientBookingDTO,
 )
 from app.application.dtos.common import Page
 from app.application.interfaces.appointment_repository import AppointmentFilters
+from app.application.services.permission_catalog import PATIENT_ROLE
 from app.application.use_cases.appointment_use_case import AppointmentUseCase
 from app.domain.entities.appointment import AppointmentStatus
+from app.infrastructure.persistence.booking_guard import professional_booking_guard
 from app.infrastructure.persistence.database import get_db
 from app.presentation.api.dependencies import get_events
+from app.presentation.api.patient_scope import NO_LINK, deny_patient
+from app.presentation.api.security import access_context
 from app.infrastructure.persistence.repositories.sqlalchemy_appointment_repository import SQLAlchemyAppointmentRepository
 from app.infrastructure.persistence.repositories.sqlalchemy_patient_repository import SQLAlchemyPatientRepository
 from app.infrastructure.persistence.repositories.sqlalchemy_professional_repository import (
@@ -67,6 +71,30 @@ async def search_appointments(
 @router.post("/appointments", response_model=AppointmentResponseDTO, status_code=status.HTTP_201_CREATED)
 async def book_appointment(request: AppointmentCreateDTO, use_case: AppointmentUseCase = Depends(get_use_case)):
     return await use_case.book(request)
+
+
+@router.post("/me/appointments", response_model=AppointmentResponseDTO, status_code=status.HTTP_201_CREATED,
+             summary="Agendamento pelo próprio paciente (o paciente vem da sessão)")
+async def book_own_appointment(body: PatientBookingDTO, request: Request,
+                               session: AsyncSession = Depends(get_db),
+                               use_case: AppointmentUseCase = Depends(get_use_case)):
+    """SPEC 2026-12-01-agendamento-pelo-paciente, ADR-033. Só conta PACIENTE vinculada; `patient_id` no
+    corpo, se vier, precisa ser o da sessão. O horário é revalidado e a gravação é confirmada dentro da
+    trava do profissional, para que reservas simultâneas do mesmo horário gravem uma só consulta."""
+    context = access_context(request)
+    if context.role != PATIENT_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="O agendamento por esta rota é exclusivo da conta do próprio paciente.")
+    route = "POST /api/v1/me/appointments"
+    if context.patient_id is None:
+        await deny_patient(session, context, route, "sem_vinculo", NO_LINK)
+    if body.patient_id is not None and body.patient_id != context.patient_id:
+        await deny_patient(session, context, route, "outro_paciente")
+    async with professional_booking_guard(session, body.professional_id):
+        appointment = await use_case.book_for_patient(context.patient_id, body.professional_id, body.start_time,
+                                                      body.reason)
+        await session.commit()
+    return appointment
 
 
 @router.get("/appointments/{appointment_id}", response_model=AppointmentResponseDTO)

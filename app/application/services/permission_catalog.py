@@ -31,6 +31,9 @@ PERMISSIONS: dict[str, str] = {
     "stock:write": "Administrar estoque, lotes e medicamentos",
     "appointment:read": "Consultar agenda e consultas",
     "appointment:write": "Agendar e alterar consultas",
+    # Autoatendimento do paciente (SPEC 2026-12-01-agendamento-pelo-paciente, ADR-033): o paciente
+    # vem sempre da sessão; a rota exige conta PACIENTE vinculada.
+    "appointment:self_book": "Agendar consulta para si (autoatendimento do paciente)",
     "professional:read": "Consultar profissionais",
     "professional:write": "Cadastrar profissionais, setores, especialidades e escalas",
     "alert:read": "Consultar alertas",
@@ -120,9 +123,11 @@ ROLES: dict[str, RoleDefinition] = {r.code: r for r in [
         "agenda:all",
     }, link_rule="administrative"),
     _role("PACIENTE", "Paciente", {
-        # Sem IA e sem agendamento (decisão do escopo do paciente): só leitura dos próprios dados.
+        # Sem IA (decisão do escopo do paciente): leitura dos próprios dados e, desde o ADR-033, o
+        # agendamento para si em /me/appointments (o paciente vem da sessão, nunca do cliente).
         "patient:read", "record:read", "allergy:read", "vitals:read", "exam:read", "prescription:read",
         "appointment:read", "professional:read", "inbox:read", "dashboard:read", "finance:read", "summary:export",
+        "appointment:self_book",
     }, link_rule="patient"),
     # ADMIN (código ADMIN_SISTEMA, o único perfil administrativo): acesso total, inclusive clínico,
     # financeiro, auditoria e gestão de usuários (decisão da equipe, 2026-11-27). Toda ação continua

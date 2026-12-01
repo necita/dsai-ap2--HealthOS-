@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 import uuid
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.domain.entities.appointment import AppointmentStatus, AppointmentType
 
@@ -15,6 +15,17 @@ class AppointmentCreateDTO(BaseModel):
     appointment_type: AppointmentType = AppointmentType.FIRST_VISIT
     specialty_id: Optional[uuid.UUID] = None
     reason: Optional[str] = Field(None, max_length=500)
+
+
+class PatientBookingDTO(BaseModel):
+    """Reserva feita pelo próprio paciente (ADR-033). O paciente vem da sessão; `patient_id`, se vier,
+    precisa ser o da sessão. Duração e tipo da consulta não são escolhidos pelo paciente."""
+    model_config = ConfigDict(extra="forbid")
+
+    professional_id: uuid.UUID
+    start_time: datetime
+    reason: Optional[str] = Field(None, max_length=500)
+    patient_id: Optional[uuid.UUID] = None
 
 
 class AppointmentCancelDTO(BaseModel):

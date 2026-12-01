@@ -75,7 +75,15 @@ const RENDER = {
             ownPanel ? [] : apiCall(`/admin/alerts/patient/${state.patientId}/active`).catch(() => []),
         ]);
         const upcomingTotal = d.upcoming_appointments_total ?? d.upcoming_appointments.length;
-        board.innerHTML = `
+        // Autoatendimento (ADR-033): só no painel do próprio paciente.
+        const booking = ownPanel ? `
+            <div class="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div><div class="font-bold text-slate-800">Precisa de uma consulta?</div>
+                    <div class="text-sm text-slate-600">Escolha a especialidade, o médico e um horário livre.</div></div>
+                <a href="/app/agendar" data-booking-link class="inline-flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl font-bold hover:bg-blue-700">
+                    <i class="fas fa-calendar-plus" aria-hidden="true"></i>Agendar consulta</a>
+            </div>` : '';
+        board.innerHTML = `${booking}
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
                 ${tile('Paciente', d.patient_name, `${d.age} anos`)}
                 ${tile('Próximas consultas', String(upcomingTotal))}
@@ -85,9 +93,9 @@ const RENDER = {
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 ${healthScoreCard(d.health_score)}
                 <div class="space-y-4">
-                    ${card('Próximas consultas', d.upcoming_appointments.length ? `<ul class="divide-y">${d.upcoming_appointments.map(a => `
+                    ${card('Próximas consultas', (d.upcoming_appointments.length ? `<ul class="divide-y">${d.upcoming_appointments.map(a => `
                         <li class="py-2 flex justify-between gap-2 text-sm"><span>${formatDateTime(a.start_time)} · ${escapeHtml(a.professional_name || '')}</span>${statusBadge(a.status)}</li>`).join('')}</ul>`
-                        : '<p class="text-sm text-slate-500">Nenhuma consulta futura.</p>')}
+                        : '<p class="text-sm text-slate-500">Nenhuma consulta futura.</p>'))}
                     ${card('Medicamentos em uso', d.medications_in_use.length ? `<ul class="space-y-1 text-sm">${d.medications_in_use.map(m => `
                         <li>${escapeHtml(m.medication_name || '')} — ${escapeHtml(m.dose)}, ${escapeHtml(m.frequency)}</li>`).join('')}</ul>`
                         : '<p class="text-sm text-slate-500">Nenhum.</p>')}

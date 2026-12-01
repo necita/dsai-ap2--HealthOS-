@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HealthOS | Agendar consulta</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/js/core/theme.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-slate-50 min-h-screen">
+    <nav id="app-nav" class="bg-white border-b border-slate-200 px-6 py-4 sticky top-0 z-50 h-[73px]"></nav>
+
+    <header class="max-w-5xl mx-auto px-4 sm:px-6 py-10">
+        <h1 class="text-3xl font-extrabold text-slate-900 mb-2">Agendar consulta</h1>
+        <p class="text-slate-600">Escolha o médico, a data e um horário livre. A consulta fica no seu nome.</p>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 pb-20 grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <form id="booking-form" class="glass-card rounded-2xl p-5 sm:p-6 space-y-5 lg:col-span-3" novalidate>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+                <div class="text-xs text-slate-500">Paciente</div>
+                <div id="booking-patient" class="font-semibold text-slate-800">Carregando...</div>
+                <div class="text-xs text-slate-500 mt-1">A consulta é registrada sempre em seu nome.</div>
+            </div>
+            <div id="specialty-field">
+                <label for="booking-specialty" class="text-sm font-semibold text-slate-700 block">Especialidade</label>
+                <select id="booking-specialty" class="w-full p-2 border rounded-lg mt-1"></select>
+            </div>
+            <div>
+                <label for="booking-doctor" class="text-sm font-semibold text-slate-700 block">Médico(a)</label>
+                <select id="booking-doctor" required class="w-full p-2 border rounded-lg mt-1">
+                    <option value="">Carregando médicos...</option>
+                </select>
+            </div>
+            <fieldset>
+                <legend class="text-sm font-semibold text-slate-700">Data</legend>
+                <div id="booking-dates" class="mt-2 flex flex-wrap gap-2" aria-live="polite">
+                    <p class="text-sm text-slate-500">Escolha o médico para ver as datas disponíveis.</p>
+                </div>
+            </fieldset>
+            <fieldset>
+                <legend class="text-sm font-semibold text-slate-700">Horários disponíveis</legend>
+                <div id="booking-times" class="mt-2 grid grid-cols-3 sm:grid-cols-4 gap-2" aria-live="polite">
+                    <p class="col-span-full text-sm text-slate-500">Escolha uma data.</p>
+                </div>
+            </fieldset>
+            <div>
+                <label for="booking-reason" class="text-sm font-semibold text-slate-700 block">Motivo da consulta <span class="font-normal text-slate-500">(opcional)</span></label>
+                <textarea id="booking-reason" maxlength="500" rows="3" class="w-full p-2 border rounded-lg mt-1"
+                    placeholder="Ex.: retorno, dor de cabeça frequente, renovação de receita"></textarea>
+            </div>
+            <p id="booking-summary" class="text-sm text-slate-700 hidden"></p>
+            <button id="booking-submit" type="submit" disabled
+                class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                Confirmar agendamento</button>
+            <div id="booking-result" class="p-3 rounded-lg text-sm hidden" role="status"></div>
+        </form>
+
+        <section class="glass-card rounded-2xl p-5 sm:p-6 lg:col-span-2" aria-labelledby="my-appointments-title">
+            <h2 id="my-appointments-title" class="font-bold text-slate-800 mb-3">Minhas consultas</h2>
+            <div id="my-appointments" aria-live="polite"></div>
+        </section>
+    </main>
+
+    <script type="module" src="/static/js/pages/patient-booking.js"></script>
+</body>
+</html>

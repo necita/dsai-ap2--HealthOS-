@@ -14,6 +14,7 @@ const NAV_GROUPS = [
         { id: 'busca', label: 'Busca', href: '/app/busca', icon: 'fa-magnifying-glass' },
     ] },
     { id: 'atendimento', label: 'Atendimento', items: [
+        { id: 'agendar', label: 'Agendar consulta', href: '/app/agendar', icon: 'fa-calendar-plus' },
         { id: 'prontuario', label: 'Prontuário', href: '/app/prontuario', icon: 'fa-notes-medical' },
         { id: 'consultas', label: 'Consultas', href: '/app/consultas', icon: 'fa-calendar-days' },
         { id: 'laboratorio', label: 'Laboratório', href: '/app/laboratorio', icon: 'fa-flask' },
