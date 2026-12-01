@@ -31,7 +31,7 @@ const save = profile => env.window.localStorage.setItem("healthos.profile", JSON
 const menuHrefs = () => [...env.document.querySelectorAll("#app-nav a.hos-nav-link")].map(a => a.getAttribute("href"));
 
 test("cada papel tem uma lista fechada de telas; a primeira é a página inicial", () => {
-    assert.deepEqual(pagesForProfile(patient), ["painel", "notificacoes", "profissionais"]);
+    assert.deepEqual(pagesForProfile(patient), ["painel", "agendar", "notificacoes", "profissionais"]);
     assert.deepEqual(pagesForProfile({ role: "LABORATORIO" }), ["laboratorio", "notificacoes"]);
     assert.equal(homeFor({ role: "LABORATORIO" }), "/app/laboratorio");
     assert.equal(homeFor(nurse), "/");
@@ -54,6 +54,10 @@ test("nenhum perfil vê telas de outra função", () => {
     // Auditoria e status só para o administrador do sistema.
     for (const [role, pages] of Object.entries(ROLE_PAGES)) {
         if (role !== "ADMIN_SISTEMA") assert.ok(!pages.includes("auditoria") && !pages.includes("status"), role);
+    }
+    // Agendar consulta (ADR-033): autoatendimento só do paciente.
+    for (const [role, pages] of Object.entries(ROLE_PAGES)) {
+        assert.equal(pages.includes("agendar"), role === "PACIENTE", role);
     }
     // Laboratório: só o fluxo de exames; Farmácia: sem financeiro e sem prontuário.
     assert.ok(!canOpen({ role: "LABORATORIO" }, "busca") && !canOpen({ role: "LABORATORIO" }, "painel"));
@@ -102,7 +106,7 @@ test("menu lateral mostra só as telas do perfil, com a página atual marcada um
 test("paciente: menu sem telas da equipe, sem busca e sem seção Gestão de equipe", () => {
     save(patient);
     renderNav("painel");
-    assert.deepEqual(menuHrefs().sort(), ["/app/notificacoes", "/app/painel", "/app/profissionais"]);
+    assert.deepEqual(menuHrefs().sort(), ["/app/agendar", "/app/notificacoes", "/app/painel", "/app/profissionais"]);
     assert.equal(env.document.getElementById("nav-menu-atendimento"), null);  // seção vazia não aparece
     assert.equal(env.document.getElementById("nav-search-input"), null);
     assert.equal(env.document.getElementById("nav-mobile-search"), null);

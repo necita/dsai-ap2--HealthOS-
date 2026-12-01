@@ -3,7 +3,8 @@
 // visual; quem decide o acesso continua sendo o backend (ADR-031, care_scope.py, patient_scope.py).
 
 export const ROLE_PAGES = {
-    PACIENTE: ['painel', 'notificacoes', 'profissionais'],
+    // Agendar: autoatendimento do paciente (SPEC 2026-12-01-agendamento-pelo-paciente, ADR-033).
+    PACIENTE: ['painel', 'agendar', 'notificacoes', 'profissionais'],
     MEDICO: ['painel', 'portal', 'prontuario', 'consultas', 'laboratorio', 'alertas', 'assistente', 'busca',
              'notificacoes', 'profissionais'],
     PROFISSIONAL_SAUDE: ['painel', 'prontuario', 'consultas', 'alertas', 'assistente', 'notificacoes', 'profissionais'],

@@ -111,9 +111,9 @@ def as_role(client_as, links):
     return lambda role, demo: client_as(role, is_demo=demo, **links(role, demo))
 
 
-def test_catalog_has_the_89_write_routes_and_the_app_matches_it():
+def test_catalog_has_the_90_write_routes_and_the_app_matches_it():
     """Toda rota de escrita da aplicação está no catálogo (rota nova sem regra já é negada)."""
-    assert len(_catalog_writes()) == 89
+    assert len(_catalog_writes()) == 90  # 89 + POST /me/appointments (ADR-033)
     assert set(_app_writes()) == _catalog_writes()
     assert set(DEMO_WRITES_ALLOWED) == {LOGOUT}
     assert PUBLIC_WRITES == {LOGIN, ("POST", f"{API}/auth/register"), ("POST", f"{API}/auth/password-reset/request"),
@@ -138,7 +138,7 @@ def test_demo_accounts_are_blocked_on_every_write_route(read_only, as_role, clie
         response = _call(demo, method, path)
         if response.status_code != 403 or _detail(response) != DEMO_READ_ONLY_DETAIL:
             wrong[f"{method} {path}"] = (response.status_code, _detail(response))
-    assert len(BLOCKED) == 84 and wrong == {}  # 89 menos 4 públicas e o logout (liberado)
+    assert len(BLOCKED) == 85 and wrong == {}  # 90 menos 4 públicas e o logout (liberado); 90 com POST /me/appointments (ADR-033)
 
 
 @pytest.mark.parametrize("role", REAL_ROLES + ["TESTE_INTEGRAL"])

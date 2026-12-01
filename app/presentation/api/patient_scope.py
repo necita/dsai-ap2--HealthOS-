@@ -62,6 +62,12 @@ async def _deny(session: AsyncSession, context: AccessContext, route: str, reaso
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
 
+async def deny_patient(session: AsyncSession, context: AccessContext, route: str, reason: str,
+                       detail: str = DENIED):
+    """Recusa auditada do escopo do paciente para rotas próprias (ex.: POST /me/appointments, ADR-033)."""
+    await _deny(session, context, route, reason, detail)
+
+
 async def _resource_owner(session: AsyncSession, kind: str, request: Request) -> Optional[uuid.UUID]:
     param, id_column, patient_column = RESOURCES[kind]
     resource_id = _uuid(request.path_params.get(param))

@@ -150,6 +150,9 @@ ROUTE_RULES: dict[tuple[str, str], RouteRule] = {
     ("POST", f"{V}/appointments/{{appointment_id}}/no-show"): _p("appointment:write"),
     ("POST", f"{V}/appointments/{{appointment_id}}/reschedule"): _p("appointment:write"),
     ("GET", f"{V}/professionals/{{professional_id}}/availability"): _r("appointment:read"),
+    # Autoatendimento do paciente (ADR-033): sem patient_data porque o paciente não vem do cliente;
+    # a rota confere o papel PACIENTE, o vínculo e o patient_id opcional do corpo.
+    ("POST", f"{V}/me/appointments"): _r("appointment:self_book"),
     # Profissionais e estrutura
     ("GET", f"{V}/professionals"): _r("professional:read"),
     ("POST", f"{V}/professionals"): _r("professional:write"),
@@ -231,8 +234,8 @@ ROUTE_RULES: dict[tuple[str, str], RouteRule] = {
 # - "path": o `{patient_id}` da URL;
 # - "query": o `?patient_id=` (obrigatório, uma única vez);
 # - ("resource", tipo): o recurso pedido pelo identificador, conferido no banco antes da resposta.
-# Fora desta lista (evoluções, histórico clínico, linha do tempo, alertas, IA, buscas, agendamento e
-# toda escrita), o Paciente recebe 403.
+# Fora desta lista (evoluções, histórico clínico, linha do tempo, alertas, IA, buscas e toda escrita),
+# o Paciente recebe 403. O agendamento para si é a rota própria POST /me/appointments (ADR-033).
 PATIENT_SELF_ROUTES: dict[tuple[str, str], object] = {
     # Dados cadastrais
     ("GET", f"{V}/admin/patients/{{patient_id}}"): "path",

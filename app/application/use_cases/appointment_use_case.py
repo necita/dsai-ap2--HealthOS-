@@ -12,7 +12,7 @@ from app.application.interfaces.professional_repository import CatalogRepository
 from app.application.services.events import EventPublisher, NullPublisher
 from app.domain.events import DomainEvent, EventType
 from app.domain.entities.appointment import ACTIVE_STATUSES, Appointment
-from app.domain.entities.professional import Professional
+from app.domain.entities.professional import Professional, ProfessionalType
 from app.domain.exceptions.common import BusinessRuleViolation, ConflictError, EntityNotFoundError
 
 DEFAULT_DURATION = 30
@@ -68,6 +68,30 @@ class AppointmentUseCase:
         response = await self._respond(await self.appointment_repo.save(appointment), now)
         await self._publish(EventType.APPOINTMENT_BOOKED, response, now)
         return response
+
+    async def book_for_patient(self, patient_id: uuid.UUID, professional_id: uuid.UUID, start_time: datetime,
+                               reason: Optional[str] = None) -> AppointmentResponseDTO:
+        """Autoatendimento do paciente (SPEC 2026-12-01-agendamento-pelo-paciente, ADR-033).
+
+        `patient_id` é o da sessão (a rota garante). Só médico ativo, e o horário precisa estar entre os
+        horários livres calculados AGORA pela mesma regra da disponibilidade: grade de trabalho, duração
+        padrão, sem consulta ativa sobreposta e no futuro. Médico sem grade não tem horários. A gravação
+        concorrente é serializada pela rota (trava por profissional)."""
+        professional = await self._get_professional(professional_id)
+        if professional.professional_type != ProfessionalType.DOCTOR:
+            raise BusinessRuleViolation("O agendamento pelo paciente é feito apenas com médicos.")
+        if not professional.is_available_for_booking:
+            raise BusinessRuleViolation(f"O profissional está {professional.status.value} e não aceita agendamentos.")
+        start = start_time.replace(second=0, microsecond=0, tzinfo=None)
+        day_slots = await self.available_slots(professional_id, datetime.combine(start.date(), datetime.min.time()), 1)
+        slot = next((s for s in day_slots if s.start_time == start), None)
+        if slot is None:
+            raise ConflictError("Este horário não está mais disponível. Escolha outro horário.")
+        duration = int((slot.end_time - slot.start_time).total_seconds() // 60)
+        return await self.book(AppointmentCreateDTO(
+            patient_id=patient_id, professional_id=professional_id, start_time=start,
+            duration_minutes=duration, reason=(reason or "").strip() or None,
+        ))
 
     async def reschedule(self, appointment_id: uuid.UUID, new_start: datetime,
                          duration_minutes: Optional[int] = None) -> AppointmentResponseDTO:
