@@ -12,15 +12,7 @@ Sistema de gerenciamento para serviços de saúde desenvolvido como atividade ac
 
 🚀 [Acessar HealthOS AP2](https://dsai-ap2-healthos.onrender.com)
 
-## 📚 Documentação da API
 
-### AP1
-
-[Swagger / OpenAPI — AP1](https://mylena1408-dsai-ap1-healthos.onrender.com/docs)
-
-### AP2
-
-[Swagger / OpenAPI — AP2](https://dsai-ap2-healthos.onrender.com/docs)
 
 🔒 A documentação da AP2 exige autenticação de Administrador e depende da publicação da correção da API.
 
