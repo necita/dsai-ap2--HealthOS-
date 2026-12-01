@@ -12,10 +12,29 @@ Sistema de gerenciamento para serviços de saúde desenvolvido como atividade ac
 
 🚀 [Acessar HealthOS AP2](https://dsai-ap2-healthos.onrender.com)
 
+## 👥 Contas de demonstração – AP2
 
+As contas abaixo são utilizadas para demonstração e testes da aplicação HealthOS.
 
-🔒 A documentação da AP2 exige autenticação de Administrador e depende da publicação da correção da API.
+| Perfil | E-mail de acesso |
+|---|---|
+| Médico | `medico.demo@healthos.example` |
+| Profissional de saúde | `profissional.demo@healthos.example` |
+| Enfermagem | `enfermagem.demo@healthos.example` |
+| Laboratório | `laboratorio.demo@healthos.example` |
+| Farmácia | `farmacia.demo@healthos.example` |
+| Administrativo | `administrativo.demo@healthos.example` |
+| Paciente | `paciente.demo@healthos.example` |
+| Administrador do sistema | Não divulgado |
 
+### Observações
+
+- As senhas são definidas por variáveis de ambiente:
+  - `DEMO_ACCOUNTS_PASSWORD`: utilizada pelas sete contas de perfil.
+  - `DEMO_ADMIN_PASSWORD`: utilizada pela conta de administrador.
+- Em ambiente de produção (`ENVIRONMENT=production`), somente a conta de administrador é criada automaticamente. As outras sete contas são destinadas ao ambiente local e aos testes.
+- O endereço `medico.demo@healthos.local` identifica o Médico da Demonstração, responsável pela agenda de horários, mas não é uma conta de login.
+- Por segurança, as senhas não são disponibilizadas neste documento.
 
 ## 🛠️ Tecnologias
 
